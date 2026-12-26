@@ -1,0 +1,172 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Customer;
+use App\Models\Installment;
+use App\Models\Permission;
+use App\Models\Product;
+use App\Models\Sale;
+use App\Models\StockMovement;
+use App\Models\User;
+use Database\Seeders\DemoSeeder;
+use Database\Seeders\PermissionSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class CreditAndInstallmentTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $seller;
+
+    private User $manager;
+
+    private Customer $customer;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed([PermissionSeeder::class, DemoSeeder::class]);
+
+        $this->seller = $this->userWithPermissions(['sales.create', 'sales.credit', 'installments.manage']);
+        $this->manager = $this->userWithPermissions(['sales.approve', 'installments.manage']);
+        $this->customer = Customer::create([
+            'name' => 'مشترك تجريبي أ',
+            'contract_no' => 'MJ1001',
+            'contract_locked_at' => now(),
+        ]);
+    }
+
+    private function userWithPermissions(array $keys): User
+    {
+        $user = User::factory()->create();
+        $ids = Permission::query()->whereIn('key', $keys)->pluck('id');
+        $user->permissions()->attach($ids);
+
+        return $user;
+    }
+
+    public function test_credit_sale_requires_manager_approval_and_tracks_debt_payments(): void
+    {
+        $router = Product::where('name', 'راوتر')->firstOrFail();
+
+        $this->actingAs($this->seller)->post('/sales', [
+            'method' => 'cash',
+            'payment_type' => 'credit',
+            'customer_id' => $this->customer->id,
+            'items' => [
+                ['id' => $router->id, 'qty' => 2, 'discount' => 0],
+            ],
+        ])->assertRedirect('/')->assertSessionHas('msg');
+
+        $sale = Sale::firstOrFail();
+        $this->assertSame('pending', $sale->status);
+        $this->assertSame(20000, (int) StockMovement::where('product_id', $router->id)->sum('qty'));
+
+        // Manager approves -> stock deducted, no upfront payment recorded
+        $this->actingAs($this->manager)->post("/sales/{$sale->id}/approve")
+            ->assertRedirect("/sales/{$sale->id}");
+
+        $sale->refresh();
+        $this->assertSame('completed', $sale->status);
+        $this->assertSame(18000, (int) StockMovement::where('product_id', $router->id)->sum('qty'));
+        $this->assertSame(0, (int) $sale->payments()->sum('amount'));
+
+        // Partial credit payment
+        $this->actingAs($this->seller)->post("/credits/{$sale->id}/pay", [
+            'amount' => 100,
+            'method' => 'transfer',
+        ])->assertRedirect('/installments');
+
+        $this->assertSame(100000, (int) $sale->payments()->sum('amount'));
+
+        // Overpayment rejected
+        $this->actingAs($this->seller)->post("/credits/{$sale->id}/pay", [
+            'amount' => 250,
+            'method' => 'cash',
+        ])->assertSessionHasErrors('installment');
+    }
+
+    public function test_installment_sale_only_allowed_for_new_installation_and_must_equal_total(): void
+    {
+        $router = Product::where('name', 'راوتر')->firstOrFail();
+
+        // Rejected when is_new_installation is false
+        $this->actingAs($this->seller)->post('/sales', [
+            'method' => 'cash',
+            'payment_type' => 'installment',
+            'is_new_installation' => false,
+            'customer_id' => $this->customer->id,
+            'down_payment' => 50,
+            'installments' => [
+                ['due_date' => '2027-01-01', 'amount' => 100],
+            ],
+            'items' => [
+                ['id' => $router->id, 'qty' => 1, 'discount' => 0],
+            ],
+        ])->assertSessionHasErrors('sale');
+
+        // Rejected when down_payment + installments != total (150)
+        $this->actingAs($this->seller)->post('/sales', [
+            'method' => 'cash',
+            'payment_type' => 'installment',
+            'is_new_installation' => true,
+            'customer_id' => $this->customer->id,
+            'down_payment' => 50,
+            'installments' => [
+                ['due_date' => '2027-01-01', 'amount' => 90],
+            ],
+            'items' => [
+                ['id' => $router->id, 'qty' => 1, 'discount' => 0],
+            ],
+        ])->assertSessionHasErrors('sale');
+    }
+
+    public function test_valid_installment_sale_creates_schedule_and_allows_partial_and_full_payment(): void
+    {
+        $router = Product::where('name', 'راوتر')->firstOrFail();
+
+        $this->actingAs($this->seller)->post('/sales', [
+            'method' => 'cash',
+            'payment_type' => 'installment',
+            'is_new_installation' => true,
+            'customer_id' => $this->customer->id,
+            'down_payment' => 50,
+            'installments' => [
+                ['due_date' => '2027-01-01', 'amount' => 50],
+                ['due_date' => '2027-02-01', 'amount' => 50],
+            ],
+            'items' => [
+                ['id' => $router->id, 'qty' => 1, 'discount' => 0],
+            ],
+        ])->assertRedirect('/sales/1');
+
+        $sale = Sale::firstOrFail();
+        $this->assertSame(50000, (int) $sale->payments()->sum('amount'));
+        $this->assertDatabaseCount('installments', 2);
+
+        $first = Installment::orderBy('id')->firstOrFail();
+
+        // Partial payment
+        $this->actingAs($this->seller)->post("/installments/{$first->id}/pay", [
+            'amount' => 20,
+            'method' => 'cash',
+        ])->assertRedirect('/installments');
+
+        $first->refresh();
+        $this->assertSame('partial', $first->status);
+        $this->assertSame(20000, $first->paid_amount);
+
+        // Complete payment
+        $this->actingAs($this->seller)->post("/installments/{$first->id}/pay", [
+            'amount' => 30,
+            'method' => 'card',
+        ])->assertRedirect('/installments');
+
+        $first->refresh();
+        $this->assertSame('paid', $first->status);
+        $this->assertSame(100000, (int) $sale->payments()->sum('amount'));
+    }
+}
