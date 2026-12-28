@@ -234,6 +234,20 @@ class AuthAndPermissionsTest extends TestCase
         $this->assertFalse($admin->is_active);
     }
 
+    public function test_user_seeder_only_assigns_default_permissions_on_first_creation(): void
+    {
+        Config::set('app.seed_default_password', 'StrongPass#2026');
+        $this->seed(UserSeeder::class);
+
+        $staff = User::where('username', 'staff1')->firstOrFail();
+        $staff->permissions()->detach();
+        $this->assertCount(0, $staff->permissions()->get());
+
+        $this->seed(UserSeeder::class);
+
+        $this->assertCount(0, $staff->fresh()->permissions()->get());
+    }
+
     public function test_login_is_rate_limited_by_login_and_ip(): void
     {
         RateLimiter::clear('office1|127.0.0.1');
@@ -276,18 +290,23 @@ class AuthAndPermissionsTest extends TestCase
             'password' => 'StrongPass#2026',
         ]);
 
-        for ($i = 1; $i <= 5; $i++) {
+        // 20 failed attempts across different IPs should still be rejected with invalid credentials, not throttled yet.
+        for ($i = 1; $i <= 20; $i++) {
             $ip = "10.0.0.{$i}";
             RateLimiter::clear("office2|{$ip}");
-            $this->from('/login')
+            $response = $this->from('/login')
                 ->withServerVariables(['REMOTE_ADDR' => $ip])
                 ->post('/login', [
                     'login' => 'office2',
                     'password' => 'wrong-pass',
-                ])
-                ->assertRedirect('/login');
+                ]);
+
+            $response->assertRedirect('/login');
+            $response->assertSessionHasErrors('login');
+            $this->assertStringContainsString('بيانات الدخول غير صحيحة', session('errors')->first('login'));
         }
 
+        // 21st attempt from a new IP must be rate-limited.
         $response = $this->from('/login')
             ->withServerVariables(['REMOTE_ADDR' => '10.0.0.99'])
             ->post('/login', [

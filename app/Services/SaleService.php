@@ -27,8 +27,11 @@ class SaleService
 
         if ($customerId) {
             $customer = Customer::query()->findOrFail($customerId);
+            if ($customer->contract_no === null && ! empty($contractNo)) {
+                $this->fail('العميل المحدد ليس لديه رقم عقد مربوط. اربط العقد من صفحة العملاء أولاً.');
+            }
             $customerName = $customer->name;
-            $contractNo = $customer->contract_no ?? $contractNo;
+            $contractNo = $customer->contract_no;
         } elseif (! empty($contractNo)) {
             $customerName = $this->subscriberLookup->findName($contractNo);
             if (! $customerName) {

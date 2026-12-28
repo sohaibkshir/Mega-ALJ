@@ -17,6 +17,8 @@ class AuthController extends Controller
 {
     private const MAX_LOGIN_ATTEMPTS = 5;
 
+    private const MAX_USERNAME_LOGIN_ATTEMPTS = 20;
+
     private const LOGIN_DECAY_SECONDS = 60;
 
     public function showLogin(): View
@@ -34,7 +36,7 @@ class AuthController extends Controller
 
         if (
             RateLimiter::tooManyAttempts($ipThrottleKey, self::MAX_LOGIN_ATTEMPTS)
-            || RateLimiter::tooManyAttempts($loginThrottleKey, self::MAX_LOGIN_ATTEMPTS)
+            || RateLimiter::tooManyAttempts($loginThrottleKey, self::MAX_USERNAME_LOGIN_ATTEMPTS)
         ) {
             $seconds = max(
                 RateLimiter::availableIn($ipThrottleKey),

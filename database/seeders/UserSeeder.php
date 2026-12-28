@@ -30,11 +30,13 @@ class UserSeeder extends Seeder
             ],
         );
 
-        $admin->permissions()->sync(
-            Permission::query()->pluck('id')->mapWithKeys(fn (int $id) => [
-                $id => ['granted_by' => $admin->id, 'expires_at' => null],
-            ])->all(),
-        );
+        if ($admin->wasRecentlyCreated) {
+            $admin->permissions()->sync(
+                Permission::query()->pluck('id')->mapWithKeys(fn (int $id) => [
+                    $id => ['granted_by' => $admin->id, 'expires_at' => null],
+                ])->all(),
+            );
+        }
 
         $employee = User::query()->firstOrCreate(
             ['username' => 'staff1'],
@@ -47,14 +49,16 @@ class UserSeeder extends Seeder
             ],
         );
 
-        $staffPermissions = Permission::query()
-            ->whereIn('key', ['sales.create', 'sales.discount'])
-            ->pluck('id');
+        if ($employee->wasRecentlyCreated) {
+            $staffPermissions = Permission::query()
+                ->whereIn('key', ['sales.create', 'sales.discount'])
+                ->pluck('id');
 
-        $employee->permissions()->sync(
-            $staffPermissions->mapWithKeys(fn (int $id) => [
-                $id => ['granted_by' => $admin->id, 'expires_at' => null],
-            ])->all(),
-        );
+            $employee->permissions()->sync(
+                $staffPermissions->mapWithKeys(fn (int $id) => [
+                    $id => ['granted_by' => $admin->id, 'expires_at' => null],
+                ])->all(),
+            );
+        }
     }
 }

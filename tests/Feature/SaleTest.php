@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Customer;
 use App\Models\Permission;
 use App\Models\Product;
 use App\Models\Sale;
@@ -257,5 +258,38 @@ class SaleTest extends TestCase
             ->assertOk()
             ->assertSee('فاتورة رقم')
             ->assertSee('راوتر');
+    }
+
+    public function test_sale_rejects_contract_no_for_customer_without_bound_contract(): void
+    {
+        $customer = Customer::create([
+            'name' => 'عميل بلا عقد',
+            'contract_no' => null,
+        ]);
+        $router = Product::where('name', 'راوتر')->firstOrFail();
+
+        $this->actingAs($this->seller)->post('/sales', [
+            'method' => 'cash',
+            'customer_id' => $customer->id,
+            'contract_no' => 'MJ1001',
+            'items' => [
+                ['id' => $router->id, 'qty' => 1, 'discount' => 0],
+            ],
+        ])->assertSessionHasErrors('sale');
+
+        $this->assertDatabaseCount('sales', 0);
+
+        // Allowed when no contract_no is sent
+        $this->actingAs($this->seller)->post('/sales', [
+            'method' => 'cash',
+            'customer_id' => $customer->id,
+            'items' => [
+                ['id' => $router->id, 'qty' => 1, 'discount' => 0],
+            ],
+        ])->assertRedirect('/sales/1');
+
+        $sale = Sale::firstOrFail();
+        $this->assertSame($customer->id, $sale->customer_id);
+        $this->assertNull($sale->contract_no);
     }
 }
