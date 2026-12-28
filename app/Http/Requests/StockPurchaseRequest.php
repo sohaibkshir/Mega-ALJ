@@ -16,7 +16,7 @@ class StockPurchaseRequest extends FormRequest
     {
         return [
             'product_id' => ['required', 'exists:products,id'],
-            'qty' => ['required', 'numeric', 'gt:0'],
+            'qty' => ['required', 'integer', 'gt:0'],
             'notes' => ['nullable', 'string', 'max:255'],
         ];
     }

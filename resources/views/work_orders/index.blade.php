@@ -87,7 +87,7 @@
                                             </option>
                                         @endforeach
                                     </select>
-                                    <input name="consumed_qty" type="number" step="0.001" min="0" class="input" placeholder="الكمية المستهلكة">
+                                    <input name="consumed_qty" type="number" step="1" min="0" class="input" placeholder="الكمية المستهلكة">
                                     <button type="submit" class="btn btn-primary">إغلاق الأمر</button>
                                 </form>
                             @endif

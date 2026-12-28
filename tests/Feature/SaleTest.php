@@ -91,7 +91,7 @@ class SaleTest extends TestCase
             'method' => 'transfer',
             'items' => [
                 ['id' => $router->id, 'qty' => 2, 'discount' => 5],
-                ['id' => $cable->id, 'qty' => 2.5, 'discount' => 0.2],
+                ['id' => $cable->id, 'qty' => 3, 'discount' => 0.2],
             ],
         ]);
 
@@ -100,7 +100,7 @@ class SaleTest extends TestCase
 
         $this->assertSame('completed', $sale->status);
         $this->assertSame(1, $sale->invoice_no);
-        $this->assertSame(294500, $sale->total);
+        $this->assertSame(295400, $sale->total);
 
         $this->assertDatabaseHas('invoices', [
             'sale_id' => $sale->id,
@@ -109,12 +109,12 @@ class SaleTest extends TestCase
 
         $this->assertDatabaseHas('payments', [
             'sale_id' => $sale->id,
-            'amount' => 294500,
+            'amount' => 295400,
             'method' => 'transfer',
         ]);
 
         $this->assertSame(18000, (int) StockMovement::where('product_id', $router->id)->sum('qty'));
-        $this->assertSame(497500, (int) StockMovement::where('product_id', $cable->id)->sum('qty'));
+        $this->assertSame(497000, (int) StockMovement::where('product_id', $cable->id)->sum('qty'));
 
         // Second sale gets invoice_no = 2
         $this->actingAs($this->seller)->post('/sales', [
@@ -219,6 +219,7 @@ class SaleTest extends TestCase
     public function test_piece_unit_rejects_fractional_quantity_and_insufficient_stock(): void
     {
         $router = Product::where('name', 'راوتر')->firstOrFail();
+        $cable = Product::where('name', 'كابل')->firstOrFail();
         $ups = Product::where('name', 'UPS')->firstOrFail();
 
         $this->actingAs($this->seller)->post('/sales', [
@@ -226,7 +227,14 @@ class SaleTest extends TestCase
             'items' => [
                 ['id' => $router->id, 'qty' => 1.5, 'discount' => 0],
             ],
-        ])->assertSessionHasErrors('sale');
+        ])->assertSessionHasErrors('items.0.qty');
+
+        $this->actingAs($this->seller)->post('/sales', [
+            'method' => 'cash',
+            'items' => [
+                ['id' => $cable->id, 'qty' => 2.5, 'discount' => 0],
+            ],
+        ])->assertSessionHasErrors('items.0.qty');
 
         $this->actingAs($this->seller)->post('/sales', [
             'method' => 'cash',

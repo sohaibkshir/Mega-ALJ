@@ -75,7 +75,7 @@ class CustodyController extends Controller
         $this->authorize('manageCustody', Product::class);
 
         $validated = $request->validate([
-            'qty' => ['required', 'numeric', 'gt:0'],
+            'qty' => ['required', 'integer', 'gt:0'],
             'notes' => ['nullable', 'string', 'max:255'],
         ]);
 

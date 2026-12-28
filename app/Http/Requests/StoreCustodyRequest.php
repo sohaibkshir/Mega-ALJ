@@ -19,7 +19,7 @@ class StoreCustodyRequest extends FormRequest
             'notes' => ['nullable', 'string', 'max:255'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['nullable', 'exists:products,id'],
-            'items.*.qty' => ['nullable', 'numeric', 'gt:0'],
+            'items.*.qty' => ['nullable', 'integer', 'gt:0'],
         ];
     }
 }

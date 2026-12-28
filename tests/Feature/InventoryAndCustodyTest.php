@@ -73,13 +73,20 @@ class InventoryAndCustodyTest extends TestCase
         $this->assertSame(2500, $product->price);
         $this->assertSame(1500, $product->cost);
 
+        // Decimal quantity rejected even for متر
         $this->actingAs($manager)->post('/stock/purchase', [
             'product_id' => $product->id,
             'qty' => 100.5,
             'notes' => 'فاتورة مورد 12',
+        ])->assertSessionHasErrors('qty');
+
+        $this->actingAs($manager)->post('/stock/purchase', [
+            'product_id' => $product->id,
+            'qty' => 100,
+            'notes' => 'فاتورة مورد 12',
         ])->assertRedirect('/stock');
 
-        $this->assertSame(100500, $product->currentStock());
+        $this->assertSame(100000, $product->currentStock());
 
         // Cannot adjust below zero
         $this->actingAs($manager)->post('/stock/adjust', [
@@ -88,10 +95,17 @@ class InventoryAndCustodyTest extends TestCase
             'reason' => 'جرد',
         ])->assertSessionHasErrors('stock');
 
-        // Valid adjustment
+        // Decimal adjustment rejected even for متر
         $this->actingAs($manager)->post('/stock/adjust', [
             'product_id' => $product->id,
             'qty' => -10.5,
+            'reason' => 'تالف أثناء التخزين',
+        ])->assertSessionHasErrors('qty');
+
+        // Valid adjustment
+        $this->actingAs($manager)->post('/stock/adjust', [
+            'product_id' => $product->id,
+            'qty' => -10,
             'reason' => 'تالف أثناء التخزين',
         ])->assertRedirect('/stock');
 
@@ -126,7 +140,7 @@ class InventoryAndCustodyTest extends TestCase
         $this->actingAs($user)->post('/custodies', [
             'technician_name' => 'أحمد الفني',
             'items' => [['product_id' => $router->id, 'qty' => 1.5]],
-        ])->assertSessionHasErrors('stock');
+        ])->assertSessionHasErrors('items.0.qty');
 
         // Valid custody issue
         $response = $this->actingAs($user)->post('/custodies', [

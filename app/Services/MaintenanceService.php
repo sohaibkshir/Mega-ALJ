@@ -87,6 +87,9 @@ class MaintenanceService
             }
 
             if ($custodyItemId && $consumedQty > 0) {
+                if ($consumedQty % 1000 !== 0) {
+                    $this->fail('الكمية المستهلكة يجب أن تكون عدداً صحيحاً بدون كسور.');
+                }
                 $custodyItem = CustodyItem::query()->lockForUpdate()->findOrFail($custodyItemId);
                 if ($consumedQty > $custodyItem->remainingQty()) {
                     $this->fail('الكمية المستهلكة أكبر من المتبقي في عهدة الفني.');

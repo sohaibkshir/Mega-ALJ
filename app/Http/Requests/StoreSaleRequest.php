@@ -26,7 +26,7 @@ class StoreSaleRequest extends FormRequest
             'contract_no' => ['nullable', 'string', 'max:50'],
             'items' => ['required', 'array'],
             'items.*.id' => ['nullable', 'exists:products,id'],
-            'items.*.qty' => ['nullable', 'numeric', 'gt:0'],
+            'items.*.qty' => ['nullable', 'integer', 'gt:0'],
             'items.*.discount' => ['nullable', 'numeric', 'min:0'],
         ];
     }

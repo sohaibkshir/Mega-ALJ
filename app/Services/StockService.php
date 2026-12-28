@@ -61,7 +61,7 @@ class StockService
         }
     }
 
-    public function addStock(Product $product, int $qty, User $actor, string $notes = null): StockMovement
+    public function addStock(Product $product, int $qty, User $actor, ?string $notes = null): StockMovement
     {
         if ($qty <= 0) {
             $this->fail('الكمية يجب أن تكون أكبر من صفر.');
@@ -232,8 +232,8 @@ class StockService
 
     private function validateUnitQuantity(Product $product, int $qty): void
     {
-        if ($product->unit === 'قطعة' && $qty % 1000 !== 0) {
-            $this->fail("كمية الصنف ({$product->name}) بوحدة قطعة يجب أن تكون عدداً صحيحاً.");
+        if ($qty % 1000 !== 0) {
+            $this->fail("كمية الصنف ({$product->name}) يجب أن تكون عدداً صحيحاً بدون كسور.");
         }
     }
 

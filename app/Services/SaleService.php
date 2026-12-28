@@ -69,8 +69,8 @@ class SaleService
                     $this->fail('ليس لديك صلاحية تطبيق تخفيض.');
                 }
 
-                if ($product->unit === 'قطعة' && $qty % 1000 !== 0) {
-                    $this->fail('كمية القطع عدد صحيح');
+                if ($qty % 1000 !== 0) {
+                    $this->fail('الكمية يجب أن تكون عدداً صحيحاً بدون كسور.');
                 }
 
                 if ($discount > $product->price) {

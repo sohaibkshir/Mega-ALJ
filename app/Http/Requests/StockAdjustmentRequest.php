@@ -16,7 +16,7 @@ class StockAdjustmentRequest extends FormRequest
     {
         return [
             'product_id' => ['required', 'exists:products,id'],
-            'qty' => ['required', 'numeric', 'not_in:0'],
+            'qty' => ['required', 'integer', 'not_in:0'],
             'reason' => ['required', 'string', 'max:255'],
         ];
     }

@@ -20,7 +20,7 @@ class StoreProductRequest extends FormRequest
             'price' => ['required', 'numeric', 'min:0'],
             'cost' => ['required', 'numeric', 'min:0'],
             'max_discount' => ['required', 'numeric', 'min:0', 'lte:price'],
-            'min_stock' => ['required', 'numeric', 'min:0'],
+            'min_stock' => ['required', 'integer', 'min:0'],
         ];
     }
 }

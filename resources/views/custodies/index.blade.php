@@ -33,7 +33,7 @@
                 </div>
                 <div class="field">
                     <label for="item_qty_{{ $i }}">الكمية</label>
-                    <input id="item_qty_{{ $i }}" name="items[{{ $i }}][qty]" type="number" step="0.001" min="0.001" class="input">
+                    <input id="item_qty_{{ $i }}" name="items[{{ $i }}][qty]" type="number" step="1" min="1" class="input">
                 </div>
             </div>
         @endfor
@@ -74,7 +74,7 @@
                                     @if($item->remainingQty() > 0)
                                         <form method="post" action="{{ route('custodies.return-item', $item) }}" style="display:inline-flex;gap:4px;margin-right:6px" onsubmit="return confirm('تأكيد إرجاع الكمية للمخزن؟')">
                                             @csrf
-                                            <input type="number" step="0.001" min="0.001" max="{{ $item->remainingQty() / 1000 }}" name="qty" class="input" style="width:90px;padding:4px 6px" required>
+                                            <input type="number" step="1" min="1" max="{{ (int) floor($item->remainingQty() / 1000) }}" name="qty" class="input" style="width:90px;padding:4px 6px" required>
                                             <button type="submit" class="btn" style="padding:4px 8px">إرجاع</button>
                                         </form>
                                     @endif

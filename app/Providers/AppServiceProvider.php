@@ -25,7 +25,14 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $trustedProxies = config('app.trusted_proxies', []);
-        TrustProxies::at(is_array($trustedProxies) ? $trustedProxies : []);
+
+        if ($trustedProxies === [] && str_ends_with(strtolower(request()->getHost()), '.devtunnels.ms')) {
+            TrustProxies::at('*');
+        } else {
+            TrustProxies::at(is_array($trustedProxies) ? $trustedProxies : []);
+        }
+
+        // Dev Tunnels use dynamic proxy addresses, so trust them only for tunnel hosts.
 
         Paginator::defaultView('pagination');
 

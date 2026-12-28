@@ -22,7 +22,7 @@
             </div>
             <div class="field">
                 <label for="purchase_qty">الكمية الموردة</label>
-                <input id="purchase_qty" name="qty" type="number" step="0.001" min="0.001" class="input" required>
+                <input id="purchase_qty" name="qty" type="number" step="1" min="1" class="input" required>
             </div>
             <div class="field">
                 <label for="purchase_notes">ملاحظة / رقم فاتورة المورد</label>
@@ -49,7 +49,7 @@
             </div>
             <div class="field">
                 <label for="adjust_qty">الفرق (+ زيادة / - عجز)</label>
-                <input id="adjust_qty" name="qty" type="number" step="0.001" class="input" required>
+                <input id="adjust_qty" name="qty" type="number" step="1" class="input" required>
             </div>
             <div class="field">
                 <label for="adjust_reason">سبب التسوية (إلزامي)</label>

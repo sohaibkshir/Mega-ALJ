@@ -36,7 +36,7 @@
             </div>
             <div class="field">
                 <label for="min_stock">حد التنبيه للنواقص</label>
-                <input id="min_stock" name="min_stock" type="number" step="0.001" min="0" class="input" value="{{ old('min_stock', '0') }}" required>
+                <input id="min_stock" name="min_stock" type="number" step="1" min="0" class="input" value="{{ old('min_stock', '0') }}" required>
             </div>
         </div>
         <button type="submit" class="btn btn-primary">حفظ الصنف</button>

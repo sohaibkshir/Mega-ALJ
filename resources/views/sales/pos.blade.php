@@ -121,7 +121,7 @@
                             </select>
                         </td>
                         <td>
-                            <input type="number" step="0.001" min="0" name="items[{{ $i }}][qty]" class="input pos-qty" value="{{ old("items.$i.qty") }}">
+                            <input type="number" step="1" min="1" name="items[{{ $i }}][qty]" class="input pos-qty" value="{{ old("items.$i.qty") }}">
                         </td>
                         @if(auth()->user()->hasPermission('sales.discount'))
                             <td>

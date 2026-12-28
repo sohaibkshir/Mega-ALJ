@@ -75,7 +75,7 @@ class WorkOrderController extends Controller
         $data = $request->validate([
             'technician_report' => ['required', 'string', 'max:2000'],
             'custody_item_id' => ['nullable', 'exists:custody_items,id'],
-            'consumed_qty' => ['nullable', 'numeric', 'min:0'],
+            'consumed_qty' => ['nullable', 'integer', 'min:0'],
         ]);
 
         $maintenanceService->closeWorkOrder(
