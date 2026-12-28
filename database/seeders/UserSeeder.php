@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\Permission;
 use App\Models\User;
 use Illuminate\Database\Seeder;
+use RuntimeException;
 
 class UserSeeder extends Seeder
 {
@@ -12,9 +13,13 @@ class UserSeeder extends Seeder
     {
         $this->call(PermissionSeeder::class);
 
-        $defaultPassword = (string) env('SEED_DEFAULT_PASSWORD', 'Demo@12345');
+        $defaultPassword = (string) config('app.seed_default_password');
 
-        $admin = User::query()->updateOrCreate(
+        if ($defaultPassword === '' || mb_strlen($defaultPassword) < 12) {
+            throw new RuntimeException('يجب ضبط SEED_DEFAULT_PASSWORD بطول 12 حرفاً على الأقل قبل تشغيل UserSeeder.');
+        }
+
+        $admin = User::query()->firstOrCreate(
             ['username' => 'admin'],
             [
                 'name' => 'المدير العام',
@@ -31,7 +36,7 @@ class UserSeeder extends Seeder
             ])->all(),
         );
 
-        $employee = User::query()->updateOrCreate(
+        $employee = User::query()->firstOrCreate(
             ['username' => 'staff1'],
             [
                 'name' => 'موظف المكتب',

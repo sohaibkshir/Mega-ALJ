@@ -7,8 +7,12 @@ use App\Models\Permission;
 use App\Models\Sale;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
+use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
+use RuntimeException;
 use Tests\TestCase;
 
 class AuthAndPermissionsTest extends TestCase
@@ -186,5 +190,153 @@ class AuthAndPermissionsTest extends TestCase
 
         $this->assertFalse(Gate::forUser($approver)->allows('approve', $ownSale));
         $this->assertTrue(Gate::forUser($approver)->allows('approve', $otherSale));
+    }
+
+    public function test_user_seeder_fails_when_seed_password_is_empty_or_too_short(): void
+    {
+        Config::set('app.seed_default_password', '');
+
+        $emptyThrown = false;
+        try {
+            $this->seed(UserSeeder::class);
+        } catch (RuntimeException) {
+            $emptyThrown = true;
+        }
+        $this->assertTrue($emptyThrown, 'UserSeeder must fail when seed password is empty.');
+
+        Config::set('app.seed_default_password', 'short12345');
+
+        $shortThrown = false;
+        try {
+            $this->seed(UserSeeder::class);
+        } catch (RuntimeException) {
+            $shortThrown = true;
+        }
+        $this->assertTrue($shortThrown, 'UserSeeder must fail when seed password is shorter than 12 characters.');
+    }
+
+    public function test_user_seeder_does_not_overwrite_existing_user_password_or_active_status(): void
+    {
+        Config::set('app.seed_default_password', 'StrongPass#2026');
+        $this->seed(UserSeeder::class);
+
+        $admin = User::where('username', 'admin')->firstOrFail();
+        $admin->update([
+            'password' => 'CustomChanged#999',
+            'is_active' => false,
+        ]);
+        $originalHash = $admin->fresh()->password;
+
+        $this->seed(UserSeeder::class);
+
+        $admin->refresh();
+        $this->assertSame($originalHash, $admin->password);
+        $this->assertFalse($admin->is_active);
+    }
+
+    public function test_login_is_rate_limited_by_login_and_ip(): void
+    {
+        RateLimiter::clear('office1|127.0.0.1');
+        RateLimiter::clear('login:office1');
+
+        User::factory()->create([
+            'username' => 'office1',
+            'password' => 'StrongPass#2026',
+        ]);
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->from('/login')
+                ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+                ->post('/login', [
+                    'login' => 'office1',
+                    'password' => 'wrong-pass',
+                ])
+                ->assertRedirect('/login');
+        }
+
+        $response = $this->from('/login')
+            ->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+            ->post('/login', [
+                'login' => 'office1',
+                'password' => 'StrongPass#2026',
+            ]);
+
+        $response->assertRedirect('/login');
+        $response->assertSessionHasErrors('login');
+        $this->assertStringContainsString('محاولات', session('errors')->first('login'));
+        $this->assertGuest();
+    }
+
+    public function test_login_is_rate_limited_by_login_across_different_ips(): void
+    {
+        RateLimiter::clear('login:office2');
+
+        User::factory()->create([
+            'username' => 'office2',
+            'password' => 'StrongPass#2026',
+        ]);
+
+        for ($i = 1; $i <= 5; $i++) {
+            $ip = "10.0.0.{$i}";
+            RateLimiter::clear("office2|{$ip}");
+            $this->from('/login')
+                ->withServerVariables(['REMOTE_ADDR' => $ip])
+                ->post('/login', [
+                    'login' => 'office2',
+                    'password' => 'wrong-pass',
+                ])
+                ->assertRedirect('/login');
+        }
+
+        $response = $this->from('/login')
+            ->withServerVariables(['REMOTE_ADDR' => '10.0.0.99'])
+            ->post('/login', [
+                'login' => 'office2',
+                'password' => 'StrongPass#2026',
+            ]);
+
+        $response->assertRedirect('/login');
+        $response->assertSessionHasErrors('login');
+        $this->assertStringContainsString('محاولات', session('errors')->first('login'));
+        $this->assertGuest();
+    }
+
+    public function test_successful_login_clears_rate_limiter(): void
+    {
+        $user = User::factory()->create([
+            'username' => 'office3',
+            'password' => 'StrongPass#2026',
+        ]);
+
+        for ($i = 0; $i < 4; $i++) {
+            $this->from('/login')
+                ->withServerVariables(['REMOTE_ADDR' => '10.0.1.1'])
+                ->post('/login', [
+                    'login' => 'office3',
+                    'password' => 'wrong-pass',
+                ]);
+        }
+
+        // 5th attempt succeeds and clears limiter
+        $this->withServerVariables(['REMOTE_ADDR' => '10.0.1.1'])
+            ->post('/login', [
+                'login' => 'office3',
+                'password' => 'StrongPass#2026',
+            ])
+            ->assertRedirect('/');
+
+        $this->assertAuthenticatedAs($user);
+        $this->post('/logout');
+
+        // Should allow a fresh failed attempt without being throttled
+        $response = $this->from('/login')
+            ->withServerVariables(['REMOTE_ADDR' => '10.0.1.1'])
+            ->post('/login', [
+                'login' => 'office3',
+                'password' => 'wrong-pass',
+            ]);
+
+        $response->assertSessionHasErrors('login');
+        $this->assertStringContainsString('بيانات الدخول غير صحيحة', session('errors')->first('login'));
     }
 }

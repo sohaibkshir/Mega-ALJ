@@ -10,6 +10,7 @@ use App\Policies\CustomerPolicy;
 use App\Policies\ProductPolicy;
 use App\Policies\SalePolicy;
 use App\Policies\UserPolicy;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -22,6 +23,9 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $trustedProxies = config('app.trusted_proxies', []);
+        TrustProxies::at(is_array($trustedProxies) ? $trustedProxies : []);
+
         Gate::policy(User::class, UserPolicy::class);
         Gate::policy(Sale::class, SalePolicy::class);
         Gate::policy(Product::class, ProductPolicy::class);

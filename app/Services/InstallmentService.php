@@ -22,6 +22,13 @@ class InstallmentService
         }
 
         return DB::transaction(function () use ($installment, $amount, $method, $actor): Installment {
+            // Lock Sale first to match SaleService::cancel lock order and avoid deadlocks.
+            $sale = Sale::query()->lockForUpdate()->findOrFail($installment->sale_id);
+
+            if ($sale->status !== 'completed') {
+                $this->fail('لا يمكن سداد قسط لفاتورة غير مكتملة أو ملغاة.');
+            }
+
             $locked = Installment::query()->lockForUpdate()->findOrFail($installment->id);
             $remaining = $locked->remainingAmount();
 
