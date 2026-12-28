@@ -29,6 +29,7 @@ Route::post('/logout', [AuthController::class, 'logout'])
 Route::middleware('auth')->group(function () {
     // Phase 4: POS, Sales & Approvals
     Route::get('/', [SaleController::class, 'index'])->name('sales.pos');
+    Route::get('/customers/suggest', [SaleController::class, 'suggestCustomers'])->name('customers.suggest');
     Route::get('/approvals', [SaleController::class, 'approvals'])->name('sales.approvals');
     Route::post('/sales', [SaleController::class, 'store'])->name('sales.store');
     Route::post('/sales/{id}/approve', [SaleController::class, 'approve'])->name('sales.approve');

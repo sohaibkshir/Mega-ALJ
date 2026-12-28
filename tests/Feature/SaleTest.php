@@ -292,4 +292,41 @@ class SaleTest extends TestCase
         $this->assertSame($customer->id, $sale->customer_id);
         $this->assertNull($sale->contract_no);
     }
+
+    public function test_pos_exact_search_and_suggestions_by_contract_phone_and_name(): void
+    {
+        $customer = Customer::create([
+            'name' => 'أحمد علي',
+            'contract_no' => 'LOAD-0140',
+            'phone' => '0911234567',
+        ]);
+
+        // Exact matches work
+        $this->actingAs($this->seller)->get('/?contract=LOAD-0140')
+            ->assertOk()
+            ->assertSee('أحمد علي');
+
+        $this->actingAs($this->seller)->get('/?contract=0911234567')
+            ->assertOk()
+            ->assertSee('أحمد علي');
+
+        $this->actingAs($this->seller)->get('/?contract='.urlencode('أحمد علي'))
+            ->assertOk()
+            ->assertSee('LOAD-0140');
+
+        // Partial match does NOT match exact search
+        $this->actingAs($this->seller)->get('/?contract=LOAD')
+            ->assertOk()
+            ->assertSee('لم يُعثر على مشترك مطابق');
+
+        // Suggestions endpoint supports partial matching
+        $this->actingAs($this->seller)->getJson('/customers/suggest?q=0140')
+            ->assertOk()
+            ->assertJsonFragment([
+                'id' => $customer->id,
+                'name' => 'أحمد علي',
+                'contract_no' => 'LOAD-0140',
+                'phone' => '0911234567',
+            ]);
+    }
 }

@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Models\Sale;
 use App\Services\SaleService;
 use App\Services\SubscriberLookup;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -18,7 +19,19 @@ class SaleController extends Controller
     {
         $this->authorize('viewAny', Sale::class);
 
-        $contract = $request->query('contract');
+        $contract = trim((string) $request->query('contract', ''));
+        $matchedCustomer = null;
+        $name = null;
+
+        if ($contract !== '') {
+            $matchedCustomer = Customer::query()
+                ->where('contract_no', $contract)
+                ->orWhere('phone', $contract)
+                ->orWhere('name', $contract)
+                ->first(['id', 'name', 'contract_no', 'phone']);
+
+            $name = $matchedCustomer?->name ?? $lookup->findName($contract);
+        }
 
         return view('sales.pos', [
             'products' => Product::query()
@@ -27,7 +40,8 @@ class SaleController extends Controller
                 ->get(['id', 'name', 'unit', 'price', 'max_discount']),
             'customers' => Customer::query()->orderBy('name')->get(['id', 'name', 'contract_no']),
             'contract' => $contract,
-            'name' => $lookup->findName($contract),
+            'matchedCustomer' => $matchedCustomer,
+            'name' => $name,
             'pending' => Sale::query()
                 ->with('user:id,name')
                 ->where('status', 'pending')
@@ -37,6 +51,26 @@ class SaleController extends Controller
                 ->latest('id')
                 ->get(),
         ]);
+    }
+
+    public function suggestCustomers(Request $request): JsonResponse
+    {
+        $this->authorize('viewAny', Sale::class);
+
+        $term = trim((string) $request->query('q', ''));
+        if ($term === '') {
+            return response()->json([]);
+        }
+
+        $customers = Customer::query()
+            ->where('contract_no', 'like', "%{$term}%")
+            ->orWhere('phone', 'like', "%{$term}%")
+            ->orWhere('name', 'like', "%{$term}%")
+            ->orderBy('name')
+            ->limit(10)
+            ->get(['id', 'name', 'contract_no', 'phone']);
+
+        return response()->json($customers);
     }
 
     public function approvals(Request $request): View

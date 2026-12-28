@@ -10,20 +10,29 @@
 @endif
 
 <div class="card">
-    <form method="get" action="/" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
-        <div class="field" style="flex:1;min-width:220px;margin-bottom:0">
-            <label for="contract_search">رقم العقد (اختياري — للتحقق من المشترك)</label>
-            <input id="contract_search" name="contract" type="text" class="input" value="{{ $contract }}">
+    <form method="get" action="/" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap" id="customer-search-form">
+        <div class="field autocomplete-wrap" style="flex:1;min-width:220px;margin-bottom:0">
+            <label for="contract_search">رقم العقد أو الهاتف أو الاسم (مطابقة تامة)</label>
+            <input id="contract_search" name="contract" type="text" class="input" value="{{ $contract }}" autocomplete="off">
+            <div id="customer-suggestions" class="autocomplete-list" role="listbox" hidden></div>
         </div>
         <button type="submit" class="btn">بحث في المنظومة</button>
     </form>
 
-    @if($contract)
+    @if($contract !== '')
         <div style="margin-top:12px">
             @if($name)
-                <div class="alert alert-success"><strong>المشترك:</strong> {{ $name }}</div>
+                <div class="alert alert-success">
+                    <strong>المشترك:</strong> {{ $name }}
+                    @if($matchedCustomer?->contract_no)
+                        | العقد: <span class="num">{{ $matchedCustomer->contract_no }}</span>
+                    @endif
+                    @if($matchedCustomer?->phone)
+                        | الهاتف: <span class="num">{{ $matchedCustomer->phone }}</span>
+                    @endif
+                </div>
             @else
-                <div class="alert alert-warning"><strong>تنبيه:</strong> رقم العقد غير موجود.</div>
+                <div class="alert alert-warning"><strong>تنبيه:</strong> لم يُعثر على مشترك مطابق.</div>
             @endif
         </div>
     @endif
@@ -33,7 +42,7 @@
 <div class="card">
     <form method="post" action="{{ route('sales.store') }}" id="pos-form">
         @csrf
-        <input type="hidden" name="contract_no" value="{{ $name ? $contract : '' }}">
+        <input type="hidden" name="contract_no" id="pos_contract_no" value="{{ $matchedCustomer ? '' : ($name ? $contract : '') }}">
 
         <div class="grid-2" style="margin-bottom:14px">
             <div class="field">
@@ -41,7 +50,7 @@
                 <select id="customer_id" name="customer_id">
                     <option value="">بيع نقدي / غير محدد</option>
                     @foreach($customers as $c)
-                        <option value="{{ $c->id }}" {{ old('customer_id') == $c->id ? 'selected' : '' }}>
+                        <option value="{{ $c->id }}" {{ old('customer_id', $matchedCustomer?->id) == $c->id ? 'selected' : '' }}>
                             {{ $c->name }} {{ $c->contract_no ? "({$c->contract_no})" : '' }}
                         </option>
                     @endforeach
@@ -162,6 +171,75 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 @endcan
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const input = document.getElementById('contract_search');
+    const list = document.getElementById('customer-suggestions');
+    const customerSelect = document.getElementById('customer_id');
+    const hiddenContract = document.getElementById('pos_contract_no');
+    if (!input || !list) return;
+
+    let timer = null;
+    const hideList = () => {
+        list.hidden = true;
+        list.innerHTML = '';
+    };
+
+    const pickCustomer = (item) => {
+        input.value = item.contract_no || item.phone || item.name;
+        if (customerSelect) customerSelect.value = String(item.id);
+        if (hiddenContract) hiddenContract.value = '';
+        hideList();
+    };
+
+    input.addEventListener('input', () => {
+        clearTimeout(timer);
+        const q = input.value.trim();
+        if (q.length < 1) {
+            hideList();
+            return;
+        }
+
+        timer = setTimeout(async () => {
+            try {
+                const res = await fetch(`{{ route('customers.suggest') }}?q=${encodeURIComponent(q)}`, {
+                    headers: { 'Accept': 'application/json' },
+                });
+                if (!res.ok) return hideList();
+                const items = await res.json();
+                if (!Array.isArray(items) || items.length === 0) {
+                    hideList();
+                    return;
+                }
+
+                list.innerHTML = '';
+                items.forEach((item) => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'autocomplete-item';
+                    btn.setAttribute('role', 'option');
+                    const meta = [item.contract_no, item.phone].filter(Boolean).join(' · ');
+                    btn.textContent = meta ? `${item.name} — ${meta}` : item.name;
+                    btn.addEventListener('mousedown', (e) => {
+                        e.preventDefault();
+                        pickCustomer(item);
+                    });
+                    list.appendChild(btn);
+                });
+                list.hidden = false;
+            } catch {
+                hideList();
+            }
+        }, 200);
+    });
+
+    input.addEventListener('blur', () => setTimeout(hideList, 150));
+    input.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') hideList();
+    });
+});
+</script>
 
 @if(auth()->user()->hasPermission('sales.approve') && $pending->isNotEmpty())
 <div class="card">
