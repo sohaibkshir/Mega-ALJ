@@ -10,13 +10,17 @@
 <body>
 @auth
     <div class="app-shell">
-        <aside class="sidebar">
+        <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
+        <aside class="sidebar" id="appSidebar" aria-label="القائمة الجانبية">
             <div class="sidebar-brand">
                 <img src="{{ asset('images/logo.svg') }}" alt="شعار ميقا الجديدة" width="42" height="42">
                 <div>
                     <div class="brand-name">ميقا الجديدة</div>
                     <div class="brand-sub">منظومة المبيعات</div>
                 </div>
+                <button type="button" class="sidebar-close" id="sidebarClose" aria-label="إغلاق القائمة">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                </button>
             </div>
             <ul class="nav-list">
                 @can('viewAny', \App\Models\Sale::class)
@@ -133,7 +137,12 @@
         </aside>
         <div class="main-area">
             <header class="topbar">
-                <span class="topbar-chip"><span class="status-dot"></span> متصل — الفرع الرئيسي</span>
+                <div class="topbar-start">
+                    <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="فتح القائمة" aria-controls="appSidebar" aria-expanded="false">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>
+                    </button>
+                    <span class="topbar-chip"><span class="status-dot"></span> متصل — الفرع الرئيسي</span>
+                </div>
                 <span class="topbar-chip"><span class="num">{{ now()->format('Y/m/d - H:i') }}</span></span>
             </header>
             <main class="main-content">
@@ -150,6 +159,29 @@
             </main>
         </div>
     </div>
+    <script>
+        (function () {
+            const sidebar = document.getElementById('appSidebar');
+            const toggle = document.getElementById('sidebarToggle');
+            const closeBtn = document.getElementById('sidebarClose');
+            const backdrop = document.getElementById('sidebarBackdrop');
+            if (!sidebar || !toggle || !backdrop) return;
+
+            const setOpen = (open) => {
+                sidebar.classList.toggle('open', open);
+                backdrop.classList.toggle('open', open);
+                document.body.classList.toggle('sidebar-open', open);
+                toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            };
+
+            toggle.addEventListener('click', () => setOpen(!sidebar.classList.contains('open')));
+            closeBtn?.addEventListener('click', () => setOpen(false));
+            backdrop.addEventListener('click', () => setOpen(false));
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && sidebar.classList.contains('open')) setOpen(false);
+            });
+        })();
+    </script>
 @else
     @yield('content')
 @endauth
