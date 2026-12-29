@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Complaint;
+use App\Models\Expense;
 use App\Models\Installment;
 use App\Models\Payment;
 use App\Models\Product;
@@ -48,6 +49,21 @@ class ReportService
             ->pluck('total_amount', 'method')
             ->all();
 
+        $cashReceived = (int) ($cashbox['cash'] ?? 0);
+        $expensesQuery = Expense::query()
+            ->whereBetween('expense_date', [$from, $to]);
+        $expenses = (clone $expensesQuery)
+            ->with(['user:id,name', 'cancelledBy:id,name'])
+            ->orderByDesc('expense_date')
+            ->latest('id')
+            ->get();
+        $expensesTotal = (int) (clone $expensesQuery)
+            ->whereNull('cancelled_at')
+            ->sum('amount');
+        $expensesCount = (int) (clone $expensesQuery)
+            ->whereNull('cancelled_at')
+            ->count();
+
         $lowStock = Product::query()
             ->withSum('stockMovements as stock_balance', 'qty')
             ->where('is_active', true)
@@ -85,6 +101,11 @@ class ReportService
             'cost_total' => $costTotal,
             'profit_total' => $profitTotal,
             'cashbox' => $cashbox,
+            'cash_received' => $cashReceived,
+            'expenses' => $expenses,
+            'expenses_total' => $expensesTotal,
+            'expenses_count' => $expensesCount,
+            'net_cash' => $cashReceived - $expensesTotal,
             'low_stock' => $lowStock,
             'pending_installments_total' => $pendingInstallmentsTotal,
             'credit_debt_total' => $creditDebtTotal,

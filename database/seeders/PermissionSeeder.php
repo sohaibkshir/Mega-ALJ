@@ -30,6 +30,9 @@ class PermissionSeeder extends Seeder
             ['key' => 'work_orders.manage', 'label' => 'إدارة أوامر العمل', 'group' => 'الصيانة'],
             ['key' => 'recharge.manage', 'label' => 'إدارة نقاط الشحن', 'group' => 'نقاط الشحن'],
             ['key' => 'reports.view', 'label' => 'عرض التقارير', 'group' => 'التقارير'],
+            ['key' => 'expenses.create', 'label' => 'تسجيل مصروف', 'group' => 'الصندوق'],
+            ['key' => 'expenses.view', 'label' => 'عرض المصروفات', 'group' => 'الصندوق'],
+            ['key' => 'expenses.cancel', 'label' => 'إلغاء مصروف', 'group' => 'الصندوق'],
         ];
 
         foreach ($permissions as $permission) {

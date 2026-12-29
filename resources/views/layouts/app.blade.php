@@ -101,6 +101,20 @@
                         </a>
                     </li>
                 @endif
+                @if(auth()->user()->hasPermission('expenses.view'))
+                    <li>
+                        <a class="nav-link {{ request()->routeIs('expenses.*') ? 'active' : '' }}" href="{{ route('expenses.index') }}">
+                            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M8.5 10h6a2 2 0 0 1 0 4h-5a2 2 0 0 0 0 4h6"/></svg>
+                            المصروفات
+                        </a>
+                    </li>
+                @elseif(auth()->user()->hasPermission('expenses.create'))
+                    <li>
+                        <a class="nav-link {{ request()->routeIs('expenses.*') ? 'active' : '' }}" href="{{ route('expenses.create') }}">
+                            المصروفات
+                        </a>
+                    </li>
+                @endif
                 @if(auth()->user()->hasPermission('reports.view'))
                     <li>
                         <a class="nav-link {{ request()->routeIs('reports.*') ? 'active' : '' }}" href="{{ route('reports.index') }}">

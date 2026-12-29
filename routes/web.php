@@ -5,6 +5,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ComplaintController;
 use App\Http\Controllers\CustodyController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\InstallmentController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\RechargeController;
@@ -85,8 +86,15 @@ Route::middleware('auth')->group(function () {
     Route::post('/recharge/statements', [RechargeController::class, 'storeStatement'])->name('recharge.statements.store');
     Route::post('/recharge/statements/{statement}/pay', [RechargeController::class, 'payStatement'])->name('recharge.statements.pay');
 
+    // Cash expenses are append-only; cancellations retain their audit trail.
+    Route::get('/expenses', [ExpenseController::class, 'index'])->name('expenses.index');
+    Route::get('/expenses/create', [ExpenseController::class, 'create'])->name('expenses.create');
+    Route::post('/expenses', [ExpenseController::class, 'store'])->name('expenses.store');
+    Route::post('/expenses/{expense}/cancel', [ExpenseController::class, 'cancel'])->name('expenses.cancel');
+
     // Phase 8: Reports
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+    Route::get('/reports/{reportType}/print', [ReportController::class, 'print'])->name('reports.print');
 });
 
 // منظومة المشتركين الوهمية (للتجربة المحلية فقط)
