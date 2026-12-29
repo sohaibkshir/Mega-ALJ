@@ -136,7 +136,6 @@ class PhaseOnePaymentsAndSalesTest extends TestCase
     public function test_credit_sale_requires_no_method_and_invoice_does_not_show_cash(): void
     {
         $creator = $this->userWithPermissions(['sales.create', 'sales.credit']);
-        $approver = $this->userWithPermissions(['sales.approve', 'sales.create']);
         $router = $this->makeRouter();
         $customer = Customer::create([
             'name' => 'خالد محمد',
@@ -148,14 +147,11 @@ class PhaseOnePaymentsAndSalesTest extends TestCase
             'customer_id' => $customer->id,
             'payment_type' => 'credit',
             'items' => [['id' => $router->id, 'qty' => 1, 'discount' => 0]],
-        ])->assertRedirect('/');
+        ])->assertRedirect();
 
         $sale = Sale::firstOrFail();
         $this->assertNull($sale->method);
-        $this->assertSame('pending', $sale->status);
-
-        $this->actingAs($approver)->post("/sales/{$sale->id}/approve")->assertRedirect("/sales/{$sale->id}");
-
+        $this->assertSame('completed', $sale->status);
         $this->assertSame(0, Payment::where('sale_id', $sale->id)->count());
 
         $this->actingAs($creator)

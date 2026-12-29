@@ -139,7 +139,7 @@ class AuthAndPermissionsTest extends TestCase
 
         $permManage = Permission::where('key', 'permissions.manage')->firstOrFail();
         $salesCreate = Permission::where('key', 'sales.create')->firstOrFail();
-        $salesApprove = Permission::where('key', 'sales.approve')->firstOrFail();
+        $salesOverride = Permission::where('key', 'sales.discount_override')->firstOrFail();
 
         $manager->permissions()->attach($permManage->id, ['granted_by' => $manager->id]);
 
@@ -148,20 +148,20 @@ class AuthAndPermissionsTest extends TestCase
                 'reason' => 'تفويض مؤقت',
                 'permissions' => [
                     $salesCreate->id => ['enabled' => '1', 'expires_at' => null],
-                    $salesApprove->id => ['enabled' => '1', 'expires_at' => now()->addHour()->format('Y-m-d H:i:s')],
+                    $salesOverride->id => ['enabled' => '1', 'expires_at' => now()->addHour()->format('Y-m-d H:i:s')],
                 ],
             ])
             ->assertRedirect("/users/{$target->id}/permissions");
 
         $this->assertTrue($target->hasPermission('sales.create'));
-        $this->assertTrue($target->hasPermission('sales.approve'));
+        $this->assertTrue($target->hasPermission('sales.discount_override'));
 
         // Expire the temporary permission directly to verify expiry enforcement
-        $target->permissions()->updateExistingPivot($salesApprove->id, [
+        $target->permissions()->updateExistingPivot($salesOverride->id, [
             'expires_at' => now()->subMinute(),
         ]);
 
-        $this->assertFalse($target->hasPermission('sales.approve'));
+        $this->assertFalse($target->hasPermission('sales.discount_override'));
         $this->assertSame(1, AuditLog::where('action', 'user.permissions_updated')->count());
     }
 
@@ -176,20 +176,18 @@ class AuthAndPermissionsTest extends TestCase
         $this->actingAs($user)->get('/audit-logs')->assertOk()->assertSee('سجل العمليات');
     }
 
-    public function test_sale_policy_forbids_self_approval_and_checks_permission(): void
+    public function test_sale_policy_checks_cancel_permission_and_status(): void
     {
-        $approver = User::factory()->create(['username' => 'approver']);
-        $approvePerm = Permission::where('key', 'sales.approve')->firstOrFail();
-        $approver->permissions()->attach($approvePerm->id);
+        $user = User::factory()->create(['username' => 'canceller']);
+        $cancelPerm = Permission::where('key', 'sales.cancel')->firstOrFail();
+        $user->permissions()->attach($cancelPerm->id);
 
-        $ownSale = new Sale(['method' => 'cash', 'status' => 'pending', 'total' => 1000]);
-        $ownSale->user_id = $approver->id;
+        $completedSale = new Sale(['method' => 'cash', 'status' => 'completed', 'total' => 1000]);
+        $rejectedSale = new Sale(['method' => 'cash', 'status' => 'rejected', 'total' => 1000]);
 
-        $otherSale = new Sale(['method' => 'cash', 'status' => 'pending', 'total' => 1000]);
-        $otherSale->user_id = $approver->id + 999;
-
-        $this->assertFalse(Gate::forUser($approver)->allows('approve', $ownSale));
-        $this->assertTrue(Gate::forUser($approver)->allows('approve', $otherSale));
+        $this->assertTrue(Gate::forUser($user)->allows('cancel', $completedSale));
+        $this->assertFalse(Gate::forUser($user)->allows('cancel', $rejectedSale));
+        $this->assertNull(Permission::where('key', 'sales.approve')->first());
     }
 
     public function test_user_seeder_fails_when_seed_password_is_empty_or_too_short(): void

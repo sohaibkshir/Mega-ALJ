@@ -54,7 +54,6 @@ class SaleService
         return DB::transaction(function () use ($data, $customerId, $contractNo, $customerName, $paymentType, $actor): Sale {
             $lines = [];
             $total = 0;
-            $targetStatus = 'completed';
 
             foreach ($data['items'] as $item) {
                 if (empty($item['id']) || empty($item['qty'])) {
@@ -65,7 +64,7 @@ class SaleService
                 $qty = (int) round($item['qty'] * 1000);
                 $discount = (int) round(($item['discount'] ?? 0) * 1000);
 
-                if ($discount > 0 && $actor && ! $actor->hasPermission('sales.discount')) {
+                if ($discount > 0 && $actor && ! $actor->hasPermission('sales.discount') && ! $actor->hasPermission('sales.discount_override')) {
                     $this->fail('ليس لديك صلاحية تطبيق تخفيض.');
                 }
 
@@ -77,8 +76,8 @@ class SaleService
                     $this->fail('التخفيض أكبر من السعر');
                 }
 
-                if ($discount > $product->max_discount) {
-                    $targetStatus = 'pending';
+                if ($discount > $product->max_discount && (! $actor || ! $actor->hasPermission('sales.discount_override'))) {
+                    $this->fail('ليس لديك صلاحية تجاوز سقف التخفيض.');
                 }
 
                 $total += intdiv(($product->price - $discount) * $qty, 1000);
@@ -94,10 +93,6 @@ class SaleService
 
             if ($lines === []) {
                 $this->fail('اختر صنفاً وكمية');
-            }
-
-            if ($paymentType === 'credit') {
-                $targetStatus = 'pending';
             }
 
             $downPayment = 0;
@@ -175,43 +170,12 @@ class SaleService
                 $sale->installments()->createMany($installmentRows);
             }
 
-            if ($targetStatus === 'completed') {
-                $this->complete($sale, $actor, $cashAmount);
-            } else {
-                $this->auditLogger->log(
-                    action: 'sale.pending_approval',
-                    auditable: $sale,
-                    newValues: ['total' => $total, 'method' => $method, 'payment_type' => $paymentType],
-                    userId: $actor?->id,
-                );
-            }
-
-            return $sale->fresh();
-        });
-    }
-
-    public function approve(int $saleId, ?User $actor = null): Sale
-    {
-        return DB::transaction(function () use ($saleId, $actor): Sale {
-            $sale = Sale::query()->lockForUpdate()->find($saleId);
-
-            abort_unless($sale?->status === 'pending', 409);
-
-            if ($actor && $sale->user_id !== null && (int) $sale->user_id === (int) $actor->id) {
-                abort(403, 'لا يمكن الموافقة على طلبك الشخصي.');
-            }
-
-            $this->complete($sale, $actor);
-
-            $sale->update([
-                'approved_by' => $actor?->id,
-                'approved_at' => now(),
-            ]);
+            $this->complete($sale, $actor, $cashAmount);
 
             $this->auditLogger->log(
-                action: 'sale.approved',
+                action: 'sale.created',
                 auditable: $sale,
-                newValues: ['invoice_no' => $sale->invoice_no, 'total' => $sale->total],
+                newValues: ['invoice_no' => $sale->invoice_no, 'total' => $total, 'method' => $method, 'payment_type' => $paymentType],
                 userId: $actor?->id,
             );
 

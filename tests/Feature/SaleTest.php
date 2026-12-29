@@ -33,7 +33,7 @@ class SaleTest extends TestCase
         Config::set('radius.api_key', 'test-key');
 
         $this->seller = $this->userWithPermissions(['sales.create', 'sales.discount']);
-        $this->manager = $this->userWithPermissions(['sales.create', 'sales.discount', 'sales.approve', 'sales.cancel']);
+        $this->manager = $this->userWithPermissions(['sales.create', 'sales.discount', 'sales.discount_override', 'sales.cancel']);
     }
 
     private function userWithPermissions(array $keys): User
@@ -150,37 +150,22 @@ class SaleTest extends TestCase
             'items' => [
                 ['id' => $router->id, 'qty' => 1, 'discount' => 15],
             ],
-        ])->assertRedirect('/')->assertSessionHas('msg');
+        ])->assertRedirect('/sales/1');
 
         $sale = Sale::firstOrFail();
-        $this->assertSame('pending', $sale->status);
-        $this->assertNull($sale->invoice_no);
-
-        // Manager cannot approve their own sale
-        $this->actingAs($this->manager)
-            ->post("/sales/{$sale->id}/approve")
-            ->assertForbidden();
-
-        // Seller without sales.approve cannot approve
-        $this->actingAs($this->seller)
-            ->post("/sales/{$sale->id}/approve")
-            ->assertForbidden();
-
-        // Another user with sales.approve can approve
-        $otherApprover = $this->userWithPermissions(['sales.approve']);
-        $this->actingAs($otherApprover)
-            ->post("/sales/{$sale->id}/approve")
-            ->assertRedirect("/sales/{$sale->id}");
-
-        $sale->refresh();
         $this->assertSame('completed', $sale->status);
-        $this->assertSame($otherApprover->id, $sale->approved_by);
         $this->assertSame(19000, (int) StockMovement::where('product_id', $router->id)->sum('qty'));
 
-        // Cannot approve twice
-        $this->actingAs($otherApprover)
-            ->post("/sales/{$sale->id}/approve")
-            ->assertStatus(409);
+        // Seller without sales.discount_override is rejected
+        $this->actingAs($this->seller)->post('/sales', [
+            'method' => 'cash',
+            'items' => [
+                ['id' => $router->id, 'qty' => 1, 'discount' => 15],
+            ],
+        ])->assertSessionHasErrors('sale');
+
+        // Approval routes are removed
+        $this->actingAs($this->manager)->get('/approvals')->assertNotFound();
     }
 
     public function test_completed_sale_can_be_cancelled_with_reverse_stock_and_payment(): void
@@ -246,23 +231,29 @@ class SaleTest extends TestCase
         $this->assertDatabaseCount('sales', 0);
     }
 
-    public function test_invoice_page_returns_200_for_completed_and_404_for_pending(): void
+    public function test_invoice_page_returns_200_for_completed_and_404_for_rejected(): void
     {
         $router = Product::where('name', 'راوتر')->firstOrFail();
 
-        $this->actingAs($this->seller)->post('/sales', [
+        $rejectedSale = Sale::create([
+            'method' => null,
+            'payment_type' => 'credit',
+            'status' => 'rejected',
+            'total' => 150000,
+        ]);
+
+        $this->actingAs($this->seller)->get("/sales/{$rejectedSale->id}")->assertNotFound();
+
+        $this->actingAs($this->manager)->post('/sales', [
             'method' => 'cash',
             'items' => [
                 ['id' => $router->id, 'qty' => 1, 'discount' => 15],
             ],
-        ]);
+        ])->assertRedirect();
 
-        $pendingSale = Sale::firstOrFail();
-        $this->actingAs($this->seller)->get("/sales/{$pendingSale->id}")->assertNotFound();
-
-        $this->actingAs($this->manager)->post("/sales/{$pendingSale->id}/approve");
+        $completedSale = Sale::where('status', 'completed')->firstOrFail();
         $this->actingAs($this->seller)
-            ->get("/sales/{$pendingSale->id}")
+            ->get("/sales/{$completedSale->id}")
             ->assertOk()
             ->assertSee('رقم الفاتورة')
             ->assertSee('راوتر');

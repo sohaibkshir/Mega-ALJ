@@ -21,7 +21,7 @@ class PermissionSeeder extends Seeder
             ['key' => 'sales.create', 'label' => 'إنشاء المبيعات', 'group' => 'المبيعات'],
             ['key' => 'sales.list', 'label' => 'عرض قائمة المبيعات والمقبوضات', 'group' => 'المبيعات'],
             ['key' => 'sales.discount', 'label' => 'تطبيق تخفيض ضمن السقف', 'group' => 'المبيعات'],
-            ['key' => 'sales.approve', 'label' => 'الموافقة على التخفيض والآجل', 'group' => 'المبيعات'],
+            ['key' => 'sales.discount_override', 'label' => 'تجاوز سقف التخفيض', 'group' => 'المبيعات'],
             ['key' => 'sales.credit', 'label' => 'إنشاء بيع آجل أو تقسيط', 'group' => 'المبيعات'],
             ['key' => 'sales.cancel', 'label' => 'إلغاء فاتورة أو مرتجع', 'group' => 'المبيعات'],
             ['key' => 'customers.manage', 'label' => 'إدارة العملاء وربط العقد', 'group' => 'العملاء'],

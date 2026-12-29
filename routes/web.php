@@ -31,15 +31,14 @@ Route::middleware('auth')->group(function () {
     // Phase 4: POS, Sales & Approvals
     Route::get('/', [SaleController::class, 'index'])->name('sales.pos');
     Route::get('/customers/suggest', [SaleController::class, 'suggestCustomers'])->name('customers.suggest');
-    Route::get('/approvals', [SaleController::class, 'approvals'])->name('sales.approvals');
     Route::get('/sales', [SaleController::class, 'list'])->name('sales.index');
     Route::post('/sales', [SaleController::class, 'store'])->name('sales.store');
-    Route::post('/sales/{id}/approve', [SaleController::class, 'approve'])->name('sales.approve');
     Route::post('/sales/{id}/cancel', [SaleController::class, 'cancel'])->name('sales.cancel');
     Route::get('/sales/{id}', [SaleController::class, 'invoice'])->name('sales.invoice');
 
     // Phase 5: Credit & Installments
     Route::get('/installments', [InstallmentController::class, 'index'])->name('installments.index');
+    Route::get('/installments/details', [InstallmentController::class, 'show'])->name('installments.show');
     Route::post('/installments/{installment}/pay', [InstallmentController::class, 'payInstallment'])->name('installments.pay');
     Route::post('/credits/{sale}/pay', [InstallmentController::class, 'payCredit'])->name('credits.pay');
 

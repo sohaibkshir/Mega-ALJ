@@ -45,14 +45,6 @@ class SaleController extends Controller
             'contract' => $contract,
             'matchedCustomer' => $matchedCustomer,
             'name' => $name,
-            'pending' => Sale::query()
-                ->with('user:id,name')
-                ->where('status', 'pending')
-                ->where(function ($q) use ($request) {
-                    $q->whereNull('user_id')->orWhere('user_id', '!=', $request->user()->id);
-                })
-                ->latest('id')
-                ->get(),
         ]);
     }
 
@@ -76,36 +68,11 @@ class SaleController extends Controller
         return response()->json($customers);
     }
 
-    public function approvals(Request $request): View
-    {
-        abort_unless($request->user()->hasPermission('sales.approve'), 403);
-
-        $pending = Sale::query()
-            ->with(['user:id,name', 'items.product:id,name,unit'])
-            ->where('status', 'pending')
-            ->latest('id')
-            ->get();
-
-        return view('sales.approvals', compact('pending'));
-    }
-
     public function store(StoreSaleRequest $request, SaleService $saleService): RedirectResponse
     {
         $sale = $saleService->create($request->validated(), $request->user());
 
-        return $sale->status === 'completed'
-            ? redirect("/sales/{$sale->id}")
-            : redirect('/')->with('msg', 'البيع ينتظر موافقة المدير.');
-    }
-
-    public function approve(int $id, Request $request, SaleService $saleService): RedirectResponse
-    {
-        $sale = Sale::query()->findOrFail($id);
-        $this->authorize('approve', $sale);
-
-        $saleService->approve($id, $request->user());
-
-        return redirect("/sales/{$id}");
+        return redirect("/sales/{$sale->id}");
     }
 
     public function cancel(int $id, Request $request, SaleService $saleService): RedirectResponse

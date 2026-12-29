@@ -31,7 +31,7 @@ class CreditAndInstallmentTest extends TestCase
         $this->seed([PermissionSeeder::class, DemoSeeder::class]);
 
         $this->seller = $this->userWithPermissions(['sales.create', 'sales.credit', 'installments.manage']);
-        $this->manager = $this->userWithPermissions(['sales.approve', 'installments.manage']);
+        $this->manager = $this->userWithPermissions(['sales.create', 'sales.credit', 'installments.manage']);
         $this->customer = Customer::create([
             'name' => 'مشترك تجريبي أ',
             'contract_no' => 'MJ1001',
@@ -48,37 +48,28 @@ class CreditAndInstallmentTest extends TestCase
         return $user;
     }
 
-    public function test_credit_sale_requires_manager_approval_and_tracks_debt_payments(): void
+    public function test_credit_sale_completes_directly_and_tracks_debt_payments(): void
     {
         $router = Product::where('name', 'راوتر')->firstOrFail();
 
         $this->actingAs($this->seller)->post('/sales', [
-            'method' => 'cash',
             'payment_type' => 'credit',
             'customer_id' => $this->customer->id,
             'items' => [
                 ['id' => $router->id, 'qty' => 2, 'discount' => 0],
             ],
-        ])->assertRedirect('/')->assertSessionHas('msg');
+        ])->assertRedirect();
 
         $sale = Sale::firstOrFail();
-        $this->assertSame('pending', $sale->status);
-        $this->assertSame(20000, (int) StockMovement::where('product_id', $router->id)->sum('qty'));
-
-        // Manager approves -> stock deducted, no upfront payment recorded
-        $this->actingAs($this->manager)->post("/sales/{$sale->id}/approve")
-            ->assertRedirect("/sales/{$sale->id}");
-
-        $sale->refresh();
         $this->assertSame('completed', $sale->status);
         $this->assertSame(18000, (int) StockMovement::where('product_id', $router->id)->sum('qty'));
         $this->assertSame(0, (int) $sale->payments()->sum('amount'));
 
-        // Partial credit payment
+        // Partial credit payment redirects back to details page
         $this->actingAs($this->seller)->post("/credits/{$sale->id}/pay", [
             'amount' => 100,
             'method' => 'transfer',
-        ])->assertRedirect('/installments');
+        ])->assertRedirect(route('installments.show', ['type' => 'credit', 'key' => 'contract:MJ1001']));
 
         $this->assertSame(100000, (int) $sale->payments()->sum('amount'));
 
@@ -87,6 +78,14 @@ class CreditAndInstallmentTest extends TestCase
             'amount' => 250,
             'method' => 'cash',
         ])->assertSessionHasErrors('installment');
+
+        // Grouped credit table shows subscriber once
+        $this->actingAs($this->seller)
+            ->get('/installments')
+            ->assertOk()
+            ->assertSee('الديون الآجلة')
+            ->assertSee('MJ1001')
+            ->assertSee('200.000');
     }
 
     public function test_installment_sale_only_allowed_for_new_installation_and_must_equal_total(): void
@@ -149,11 +148,19 @@ class CreditAndInstallmentTest extends TestCase
 
         $first = Installment::orderBy('id')->firstOrFail();
 
+        // Details page shows overdue/duration info
+        $this->actingAs($this->seller)
+            ->get(route('installments.show', ['type' => 'installment', 'key' => 'contract:MJ1001']))
+            ->assertOk()
+            ->assertSee('2027-01-01')
+            ->assertSee('2027-02-01')
+            ->assertSee('31');
+
         // Partial payment
         $this->actingAs($this->seller)->post("/installments/{$first->id}/pay", [
             'amount' => 20,
             'method' => 'cash',
-        ])->assertRedirect('/installments');
+        ])->assertRedirect(route('installments.show', ['type' => 'installment', 'key' => 'contract:MJ1001']));
 
         $first->refresh();
         $this->assertSame('partial', $first->status);
@@ -163,7 +170,7 @@ class CreditAndInstallmentTest extends TestCase
         $this->actingAs($this->seller)->post("/installments/{$first->id}/pay", [
             'amount' => 30,
             'method' => 'card',
-        ])->assertRedirect('/installments');
+        ])->assertRedirect(route('installments.show', ['type' => 'installment', 'key' => 'contract:MJ1001']));
 
         $first->refresh();
         $this->assertSame('paid', $first->status);

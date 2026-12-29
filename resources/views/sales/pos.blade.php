@@ -5,10 +5,6 @@
 @section('content')
 <h1 class="page-title">نقطة البيع (POS)</h1>
 
-@if(session('msg'))
-    <div class="alert alert-warning" role="status"><strong>بانتظار الموافقة:</strong> {{ session('msg') }}</div>
-@endif
-
 <div class="card">
     <form method="get" action="/" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap" id="customer-search-form">
         <div class="field autocomplete-wrap" style="flex:1;min-width:220px;margin-bottom:0">
@@ -278,20 +274,4 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 </script>
-
-@if(auth()->user()->hasPermission('sales.approve') && $pending->isNotEmpty())
-<div class="card">
-    <h2 style="margin-top:0;font-size:18px">طلبات بانتظار الموافقة</h2>
-    @foreach($pending as $s)
-        <form method="post" action="{{ route('sales.approve', $s->id) }}" style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)">
-            @csrf
-            <span>
-                طلب <span class="num">#{{ $s->id }}</span> ({{ $s->user?->name ?? '—' }}) —
-                <strong class="num">{{ number_format($s->total / 1000, 3) }}</strong> د.ل
-            </span>
-            <button type="submit" class="btn btn-primary">موافقة</button>
-        </form>
-    @endforeach
-</div>
-@endif
 @endsection

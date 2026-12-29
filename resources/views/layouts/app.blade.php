@@ -39,14 +39,6 @@
                         </a>
                     </li>
                 @endif
-                @if(auth()->user()->hasPermission('sales.approve'))
-                    <li>
-                        <a class="nav-link {{ request()->routeIs('sales.approvals') ? 'active' : '' }}" href="{{ route('sales.approvals') }}">
-                            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 5.5-6"/></svg>
-                            طلبات الموافقة
-                        </a>
-                    </li>
-                @endif
                 @if(auth()->user()->hasPermission('installments.manage'))
                     <li>
                         <a class="nav-link {{ request()->routeIs('installments.*') ? 'active' : '' }}" href="{{ route('installments.index') }}">
