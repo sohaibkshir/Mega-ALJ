@@ -100,9 +100,14 @@
                         <td>
                             <button type="button" class="btn" style="margin-bottom:6px;padding:4px 10px" onclick="navigator.clipboard?.writeText({{ json_encode($st->claimMessage()) }})">نسخ رسالة المطالبة</button>
                             @if($st->remainingAmount() > 0)
-                                <form method="post" action="{{ route('recharge.statements.pay', $st) }}" style="display:flex;gap:6px;flex-wrap:wrap">
+                                <form method="post" action="{{ route('recharge.statements.pay', $st) }}" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
                                     @csrf
-                                    <input name="amount" type="number" step="0.001" min="0.001" max="{{ $st->remainingAmount() / 1000 }}" class="input" style="width:120px" value="{{ number_format($st->remainingAmount() / 1000, 3, '.', '') }}" required>
+                                    <input name="amount" type="number" step="0.001" min="0.001" max="{{ $st->remainingAmount() / 1000 }}" class="input" style="width:110px" value="{{ number_format($st->remainingAmount() / 1000, 3, '.', '') }}" required>
+                                    <select name="method" required style="width:100px">
+                                        <option value="cash">نقدي</option>
+                                        <option value="transfer">حوالة</option>
+                                        <option value="card">بطاقة</option>
+                                    </select>
                                     <button type="submit" class="btn btn-primary">تسجيل سداد</button>
                                 </form>
                             @endif

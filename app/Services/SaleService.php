@@ -132,12 +132,36 @@ class SaleService
                 }
             }
 
+            $method = $paymentType === 'credit' ? null : ($data['method'] ?? null);
+            $cashAmount = (int) round(($data['cash_amount'] ?? 0) * 1000);
+
+            if ($paymentType === 'immediate' && empty($method)) {
+                $this->fail('يرجى تحديد طريقة الدفع.');
+            }
+
+            if ($paymentType === 'installment' && $downPayment > 0 && empty($method)) {
+                $this->fail('يرجى تحديد طريقة دفع الدفعة المقدمة.');
+            }
+
+            $payableNow = match ($paymentType) {
+                'immediate' => $total,
+                'installment' => $downPayment,
+                default => 0,
+            };
+
+            if ($payableNow > 0 && in_array($method, ['cash_card', 'cash_transfer'], true)) {
+                $secondPart = $payableNow - $cashAmount;
+                if ($cashAmount <= 0 || $secondPart <= 0) {
+                    $this->fail('في الدفع المختلط يجب أن يكون المبلغ النقدي والباقي للطريقة الثانية أكبر من صفر.');
+                }
+            }
+
             $sale = Sale::create([
                 'customer_id' => $customerId,
                 'contract_no' => $customerName ? $contractNo : null,
                 'customer' => $customerName,
                 'user_id' => $actor?->id,
-                'method' => $data['method'],
+                'method' => $method,
                 'payment_type' => $paymentType,
                 'status' => 'pending',
                 'total' => $total,
@@ -152,12 +176,12 @@ class SaleService
             }
 
             if ($targetStatus === 'completed') {
-                $this->complete($sale, $actor);
+                $this->complete($sale, $actor, $cashAmount);
             } else {
                 $this->auditLogger->log(
                     action: 'sale.pending_approval',
                     auditable: $sale,
-                    newValues: ['total' => $total, 'method' => $data['method'], 'payment_type' => $paymentType],
+                    newValues: ['total' => $total, 'method' => $method, 'payment_type' => $paymentType],
                     userId: $actor?->id,
                 );
             }
@@ -204,16 +228,23 @@ class SaleService
 
             $this->stockService->restoreForCancelledSale($sale, $actor, $reason);
 
-            $paidAmount = (int) $sale->payments()->sum('amount');
-            if ($paidAmount > 0) {
-                Payment::create([
-                    'sale_id' => $sale->id,
-                    'amount' => -$paidAmount,
-                    'method' => $sale->method,
-                    'user_id' => $actor->id,
-                    'paid_at' => now(),
-                    'notes' => "إلغاء فاتورة #{$sale->invoice_no}: {$reason}",
-                ]);
+            $netByMethod = $sale->payments()
+                ->selectRaw('method, COALESCE(SUM(amount), 0) as net_amount')
+                ->groupBy('method')
+                ->pluck('net_amount', 'method');
+
+            foreach ($netByMethod as $method => $netAmount) {
+                $netAmount = (int) $netAmount;
+                if ($netAmount > 0) {
+                    Payment::create([
+                        'sale_id' => $sale->id,
+                        'amount' => -$netAmount,
+                        'method' => $method,
+                        'user_id' => $actor->id,
+                        'paid_at' => now(),
+                        'notes' => "إلغاء فاتورة #{$sale->invoice_no}: {$reason}",
+                    ]);
+                }
             }
 
             $sale->update([
@@ -236,7 +267,7 @@ class SaleService
         });
     }
 
-    private function complete(Sale $sale, ?User $actor = null): void
+    private function complete(Sale $sale, ?User $actor = null, int $cashAmount = 0): void
     {
         $this->stockService->deductForSale($sale);
 
@@ -253,24 +284,63 @@ class SaleService
             'issued_at' => now(),
         ]);
 
+        $userId = $actor?->id ?? $sale->user_id;
+
         if ($sale->payment_type === 'immediate') {
-            Payment::create([
-                'sale_id' => $sale->id,
-                'amount' => $sale->total,
-                'method' => $sale->method,
-                'user_id' => $actor?->id ?? $sale->user_id,
-                'paid_at' => now(),
-            ]);
+            $this->recordInitialPayments($sale, $sale->total, $cashAmount, $userId);
         } elseif ($sale->payment_type === 'installment' && $sale->down_payment > 0) {
+            $this->recordInitialPayments($sale, $sale->down_payment, $cashAmount, $userId, 'دفعة مقدمة للتقسيط');
+        }
+    }
+
+    private function recordInitialPayments(
+        Sale $sale,
+        int $payableAmount,
+        int $cashAmount,
+        ?int $userId,
+        ?string $notes = null,
+    ): void {
+        if ($payableAmount <= 0 || empty($sale->method)) {
+            return;
+        }
+
+        if (in_array($sale->method, ['cash_card', 'cash_transfer'], true)) {
+            $secondMethod = $sale->method === 'cash_card' ? 'card' : 'transfer';
+            $secondAmount = $payableAmount - $cashAmount;
+
+            if ($cashAmount <= 0 || $secondAmount <= 0) {
+                $this->fail('في الدفع المختلط يجب أن يكون المبلغ النقدي والباقي للطريقة الثانية أكبر من صفر.');
+            }
+
             Payment::create([
                 'sale_id' => $sale->id,
-                'amount' => $sale->down_payment,
-                'method' => $sale->method,
-                'user_id' => $actor?->id ?? $sale->user_id,
+                'amount' => $cashAmount,
+                'method' => 'cash',
+                'user_id' => $userId,
                 'paid_at' => now(),
-                'notes' => 'دفعة مقدمة للتقسيط',
+                'notes' => $notes,
             ]);
+
+            Payment::create([
+                'sale_id' => $sale->id,
+                'amount' => $secondAmount,
+                'method' => $secondMethod,
+                'user_id' => $userId,
+                'paid_at' => now(),
+                'notes' => $notes,
+            ]);
+
+            return;
         }
+
+        Payment::create([
+            'sale_id' => $sale->id,
+            'amount' => $payableAmount,
+            'method' => $sale->method,
+            'user_id' => $userId,
+            'paid_at' => now(),
+            'notes' => $notes,
+        ]);
     }
 
     private function fail(string $message): never

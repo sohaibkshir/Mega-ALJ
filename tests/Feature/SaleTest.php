@@ -264,7 +264,7 @@ class SaleTest extends TestCase
         $this->actingAs($this->seller)
             ->get("/sales/{$pendingSale->id}")
             ->assertOk()
-            ->assertSee('فاتورة رقم')
+            ->assertSee('رقم الفاتورة')
             ->assertSee('راوتر');
     }
 

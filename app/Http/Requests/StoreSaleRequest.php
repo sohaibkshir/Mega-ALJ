@@ -15,7 +15,8 @@ class StoreSaleRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'method' => ['required', 'in:cash,transfer,card'],
+            'method' => ['nullable', 'in:cash,transfer,card,cash_card,cash_transfer'],
+            'cash_amount' => ['nullable', 'numeric', 'min:0'],
             'payment_type' => ['nullable', 'in:immediate,credit,installment'],
             'is_new_installation' => ['nullable', 'boolean'],
             'down_payment' => ['nullable', 'numeric', 'min:0'],

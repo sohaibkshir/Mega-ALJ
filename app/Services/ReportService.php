@@ -7,6 +7,7 @@ use App\Models\Expense;
 use App\Models\Installment;
 use App\Models\Payment;
 use App\Models\Product;
+use App\Models\RechargePayment;
 use App\Models\RechargeStatement;
 use App\Models\Sale;
 use App\Models\SaleItem;
@@ -42,14 +43,27 @@ class ReportService
             $profitTotal = $salesTotal - $costTotal;
         }
 
-        $cashbox = Payment::query()
+        $saleCashbox = Payment::query()
             ->whereBetween('paid_at', [$from, $to])
             ->selectRaw('method, COALESCE(SUM(amount), 0) as total_amount')
             ->groupBy('method')
             ->pluck('total_amount', 'method')
             ->all();
 
-        $cashReceived = (int) ($cashbox['cash'] ?? 0);
+        $rechargeCashbox = RechargePayment::query()
+            ->whereBetween('paid_at', [$from, $to])
+            ->selectRaw('method, COALESCE(SUM(amount), 0) as total_amount')
+            ->groupBy('method')
+            ->pluck('total_amount', 'method')
+            ->all();
+
+        $cashbox = [
+            'cash' => (int) ($saleCashbox['cash'] ?? 0) + (int) ($rechargeCashbox['cash'] ?? 0),
+            'transfer' => (int) ($saleCashbox['transfer'] ?? 0) + (int) ($rechargeCashbox['transfer'] ?? 0),
+            'card' => (int) ($saleCashbox['card'] ?? 0) + (int) ($rechargeCashbox['card'] ?? 0),
+        ];
+
+        $cashReceived = $cashbox['cash'];
         $expensesQuery = Expense::query()
             ->whereBetween('expense_date', [$from, $to]);
         $expenses = (clone $expensesQuery)

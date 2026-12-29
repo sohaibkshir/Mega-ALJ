@@ -56,13 +56,20 @@
                     @endforeach
                 </select>
             </div>
-            <div class="field">
+            <div class="field" id="payment-method-wrap">
                 <label for="method">طريقة الدفع</label>
                 <select id="method" name="method">
-                    <option value="cash" {{ old('method') === 'cash' ? 'selected' : '' }}>نقدي</option>
+                    <option value="cash" {{ old('method', 'cash') === 'cash' ? 'selected' : '' }}>نقدي</option>
                     <option value="transfer" {{ old('method') === 'transfer' ? 'selected' : '' }}>حوالة</option>
                     <option value="card" {{ old('method') === 'card' ? 'selected' : '' }}>بطاقة</option>
+                    <option value="cash_card" {{ old('method') === 'cash_card' ? 'selected' : '' }}>نقدي + بطاقة</option>
+                    <option value="cash_transfer" {{ old('method') === 'cash_transfer' ? 'selected' : '' }}>نقدي + حوالة</option>
                 </select>
+            </div>
+            <div class="field" id="cash-amount-wrap" hidden>
+                <label for="cash_amount">المبلغ النقدي (د.ل)</label>
+                <input id="cash_amount" name="cash_amount" type="number" step="0.001" min="0" class="input" value="{{ old('cash_amount', '') }}">
+                <div style="font-size:13px;margin-top:4px;color:var(--muted)" id="second-method-hint"></div>
             </div>
         </div>
 
@@ -148,6 +155,36 @@ document.addEventListener('DOMContentLoaded', () => {
     const form = document.getElementById('pos-form');
     if (!form) return;
 
+    const methodSelect = document.getElementById('method');
+    const methodWrap = document.getElementById('payment-method-wrap');
+    const cashWrap = document.getElementById('cash-amount-wrap');
+    const cashInput = document.getElementById('cash_amount');
+    const secondHint = document.getElementById('second-method-hint');
+    const paymentTypeSelect = document.getElementById('payment_type');
+    const downPaymentInput = document.getElementById('down_payment');
+
+    const updatePaymentUi = (grand) => {
+        const paymentType = paymentTypeSelect ? paymentTypeSelect.value : 'immediate';
+        const isCredit = paymentType === 'credit';
+        const method = methodSelect ? methodSelect.value : 'cash';
+        const isMixed = !isCredit && (method === 'cash_card' || method === 'cash_transfer');
+
+        if (methodWrap) methodWrap.hidden = isCredit;
+        if (methodSelect) methodSelect.disabled = isCredit;
+        if (cashWrap) cashWrap.hidden = !isMixed;
+        if (cashInput) cashInput.disabled = !isMixed;
+
+        if (isMixed && secondHint) {
+            const payable = paymentType === 'installment'
+                ? Math.round((parseFloat(downPaymentInput?.value || '0') || 0) * 1000)
+                : grand;
+            const cash = Math.round((parseFloat(cashInput?.value || '0') || 0) * 1000);
+            const rest = payable - cash;
+            const label = method === 'cash_card' ? 'البطاقة' : 'الحوالة';
+            secondHint.textContent = `الباقي على ${label}: ${(rest / 1000).toFixed(3)} د.ل`;
+        }
+    };
+
     const recalc = () => {
         let grand = 0;
         form.querySelectorAll('.pos-row').forEach((row) => {
@@ -163,6 +200,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         const totalEl = document.getElementById('pos-grand-total');
         if (totalEl) totalEl.textContent = (grand / 1000).toFixed(3);
+        updatePaymentUi(grand);
     };
 
     form.addEventListener('input', recalc);

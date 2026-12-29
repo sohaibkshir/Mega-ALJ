@@ -88,13 +88,21 @@ class RechargeController extends Controller
 
         $data = $request->validate([
             'amount' => ['required', 'numeric', 'gt:0'],
+            'method' => ['required', 'in:cash,transfer,card'],
+            'notes' => ['nullable', 'string', 'max:255'],
         ]);
 
         $rechargeService->recordPayment(
             statement: $statement,
             amount: (int) round($data['amount'] * 1000),
+            method: $data['method'],
             actor: $request->user(),
+            notes: $data['notes'] ?? null,
         );
+
+        if ($request->user()->hasPermission('sales.list')) {
+            return redirect()->route('sales.index')->with('status', 'تم تسجيل سداد نقطة الشحن وإضافته للمقبوضات.');
+        }
 
         return redirect()->route('recharge.index')->with('status', 'تم تسجيل سداد نقطة الشحن.');
     }

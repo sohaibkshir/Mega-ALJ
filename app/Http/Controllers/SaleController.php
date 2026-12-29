@@ -4,13 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreSaleRequest;
 use App\Models\Customer;
+use App\Models\Payment;
 use App\Models\Product;
+use App\Models\RechargePayment;
 use App\Models\Sale;
 use App\Services\SaleService;
 use App\Services\SubscriberLookup;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\View\View;
 
 class SaleController extends Controller
@@ -119,12 +122,73 @@ class SaleController extends Controller
         return redirect("/sales/{$id}")->with('status', 'تم إلغاء الفاتورة بعكس الحركات المالية والمخزنية.');
     }
 
+    public function list(Request $request): View
+    {
+        abort_unless($request->user()->hasPermission('sales.list'), 403);
+
+        $request->merge([
+            'from' => $request->input('from', now()->startOfMonth()->format('Y-m-d')),
+            'to' => $request->input('to', now()->format('Y-m-d')),
+        ]);
+
+        $data = $request->validate([
+            'from' => ['required', 'date_format:Y-m-d'],
+            'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
+        ]);
+
+        $from = Carbon::parse($data['from'])->startOfDay();
+        $to = Carbon::parse($data['to'])->endOfDay();
+
+        $sales = Sale::query()
+            ->with(['user:id,name', 'payments:id,sale_id,method,amount'])
+            ->whereIn('status', ['completed', 'cancelled'])
+            ->whereBetween('created_at', [$from, $to])
+            ->latest('id')
+            ->get();
+
+        $salesTotal = (int) $sales
+            ->where('status', 'completed')
+            ->sum('total');
+
+        $salePayments = Payment::query()
+            ->whereBetween('paid_at', [$from, $to])
+            ->selectRaw('method, COALESCE(SUM(amount), 0) as total_amount')
+            ->groupBy('method')
+            ->pluck('total_amount', 'method')
+            ->all();
+
+        $rechargePayments = RechargePayment::query()
+            ->whereBetween('paid_at', [$from, $to])
+            ->selectRaw('method, COALESCE(SUM(amount), 0) as total_amount')
+            ->groupBy('method')
+            ->pluck('total_amount', 'method')
+            ->all();
+
+        $received = [
+            'cash' => (int) ($salePayments['cash'] ?? 0) + (int) ($rechargePayments['cash'] ?? 0),
+            'transfer' => (int) ($salePayments['transfer'] ?? 0) + (int) ($rechargePayments['transfer'] ?? 0),
+            'card' => (int) ($salePayments['card'] ?? 0) + (int) ($rechargePayments['card'] ?? 0),
+        ];
+        $receivedTotal = $received['cash'] + $received['transfer'] + $received['card'];
+
+        return view('sales.index', [
+            'from' => $data['from'],
+            'to' => $data['to'],
+            'sales' => $sales,
+            'salesTotal' => $salesTotal,
+            'salesCount' => $sales->where('status', 'completed')->count(),
+            'received' => $received,
+            'receivedTotal' => $receivedTotal,
+            'rechargeTotal' => array_sum(array_map('intval', $rechargePayments)),
+        ]);
+    }
+
     public function invoice(int $id): View
     {
         $this->authorize('viewAny', Sale::class);
 
         $sale = Sale::query()
-            ->with(['items.product', 'user:id,name'])
+            ->with(['items.product', 'user:id,name', 'payments'])
             ->whereIn('status', ['completed', 'cancelled'])
             ->findOrFail($id);
 

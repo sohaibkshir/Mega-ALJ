@@ -9,7 +9,9 @@
         table { width: 100%; border-collapse: collapse; margin-top: 10px; }
         td, th { border: 1px solid #444; padding: 5px; text-align: right; }
         .num { font-variant-numeric: tabular-nums; direction: ltr; display: inline-block; }
-        .cancelled { color: #a61b1b; border: 2px solid #a61b1b; padding: 4px 10px; display: inline-block; font-weight: 700; }
+        .cancelled { color: #a61b1b; border: 2px solid #a61b1b; padding: 4px 10px; display: inline-block; font-weight: 700; margin-bottom: 8px; }
+        .meta td, .meta th { border: 1px solid #bbb; padding: 4px 8px; }
+        .meta th { background: #f3f4f6; width: 32%; }
         @media print { .no-print { display: none; } }
     </style>
 </head>
@@ -19,15 +21,55 @@
         <div class="cancelled">فاتورة ملغاة — {{ $sale->cancel_reason }}</div>
     @endif
 
-    <p>
-        فاتورة رقم <strong class="num">{{ $sale->invoice_no }}</strong> |
-        <span class="num">{{ $sale->created_at?->format('Y-m-d H:i') }}</span><br>
-        العميل: {{ $sale->customer ?? 'نقدي' }} {{ $sale->contract_no }}<br>
-        الدفع: {{ ['cash' => 'نقدي', 'transfer' => 'حوالة', 'card' => 'بطاقة'][$sale->method] ?? $sale->method }}
+    @php
+        $typeLabels = ['immediate' => 'فوري', 'credit' => 'آجل', 'installment' => 'تقسيط'];
+        $methodLabels = ['cash' => 'نقدي', 'transfer' => 'حوالة', 'card' => 'بطاقة'];
+        $positiveByMethod = $sale->payments
+            ->where('amount', '>', 0)
+            ->groupBy('method')
+            ->map(fn ($rows) => (int) $rows->sum('amount'));
+    @endphp
+
+    <table class="meta">
+        <tr>
+            <th>رقم الفاتورة</th>
+            <td><strong class="num">{{ $sale->invoice_no }}</strong></td>
+        </tr>
+        <tr>
+            <th>التاريخ</th>
+            <td><span class="num">{{ $sale->created_at?->format('Y-m-d H:i') }}</span></td>
+        </tr>
+        <tr>
+            <th>اسم المشترك</th>
+            <td>{{ $sale->customer ?? '—' }}</td>
+        </tr>
+        <tr>
+            <th>رقم العقد</th>
+            <td><span class="num">{{ $sale->contract_no ?? '—' }}</span></td>
+        </tr>
+        <tr>
+            <th>نوع البيع</th>
+            <td>{{ $typeLabels[$sale->payment_type] ?? $sale->payment_type }}</td>
+        </tr>
+        <tr>
+            <th>طريقة الدفع والمبالغ</th>
+            <td>
+                @if($positiveByMethod->isEmpty())
+                    غير مدفوع بعد
+                @else
+                    @foreach($positiveByMethod as $method => $amount)
+                        <div>{{ $methodLabels[$method] ?? $method }}: <strong class="num">{{ number_format($amount / 1000, 3) }}</strong> د.ل</div>
+                    @endforeach
+                @endif
+            </td>
+        </tr>
         @if($sale->user)
-            | البائع: {{ $sale->user->name }}
+            <tr>
+                <th>البائع</th>
+                <td>{{ $sale->user->name }}</td>
+            </tr>
         @endif
-    </p>
+    </table>
 
     <table>
         <thead>

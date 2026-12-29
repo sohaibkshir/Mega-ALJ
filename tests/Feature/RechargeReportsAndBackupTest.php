@@ -64,11 +64,13 @@ class RechargeReportsAndBackupTest extends TestCase
         // Overpayment rejected
         $this->actingAs($user)->post("/recharge/statements/{$statement->id}/pay", [
             'amount' => 960,
+            'method' => 'cash',
         ])->assertSessionHasErrors('recharge');
 
         // Full payment
         $this->actingAs($user)->post("/recharge/statements/{$statement->id}/pay", [
             'amount' => 950,
+            'method' => 'cash',
         ])->assertRedirect('/recharge');
 
         $this->assertSame('paid', $statement->fresh()->status);

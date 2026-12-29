@@ -19,6 +19,7 @@ class PermissionSeeder extends Seeder
             ['key' => 'stock.adjust', 'label' => 'تسوية المخزن', 'group' => 'المخزن'],
             ['key' => 'custody.manage', 'label' => 'إدارة عهدة الفنيين', 'group' => 'المخزن'],
             ['key' => 'sales.create', 'label' => 'إنشاء المبيعات', 'group' => 'المبيعات'],
+            ['key' => 'sales.list', 'label' => 'عرض قائمة المبيعات والمقبوضات', 'group' => 'المبيعات'],
             ['key' => 'sales.discount', 'label' => 'تطبيق تخفيض ضمن السقف', 'group' => 'المبيعات'],
             ['key' => 'sales.approve', 'label' => 'الموافقة على التخفيض والآجل', 'group' => 'المبيعات'],
             ['key' => 'sales.credit', 'label' => 'إنشاء بيع آجل أو تقسيط', 'group' => 'المبيعات'],

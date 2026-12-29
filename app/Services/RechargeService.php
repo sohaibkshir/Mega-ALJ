@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\RechargePayment;
 use App\Models\RechargePoint;
 use App\Models\RechargeStatement;
 use App\Models\User;
@@ -49,18 +50,36 @@ class RechargeService
         });
     }
 
-    public function recordPayment(RechargeStatement $statement, int $amount, User $actor): RechargeStatement
-    {
+    public function recordPayment(
+        RechargeStatement $statement,
+        int $amount,
+        string $method,
+        User $actor,
+        ?string $notes = null,
+    ): RechargeStatement {
         if ($amount <= 0) {
             $this->fail('مبلغ السداد يجب أن يكون أكبر من صفر.');
         }
 
-        return DB::transaction(function () use ($statement, $amount, $actor): RechargeStatement {
+        if (! in_array($method, ['cash', 'transfer', 'card'], true)) {
+            $this->fail('طريقة الدفع غير صالحة.');
+        }
+
+        return DB::transaction(function () use ($statement, $amount, $method, $actor, $notes): RechargeStatement {
             $locked = RechargeStatement::query()->lockForUpdate()->findOrFail($statement->id);
 
             if ($amount > $locked->remainingAmount()) {
                 $this->fail('مبلغ السداد أكبر من المبلغ المتبقي.');
             }
+
+            RechargePayment::create([
+                'recharge_statement_id' => $locked->id,
+                'amount' => $amount,
+                'method' => $method,
+                'user_id' => $actor->id,
+                'paid_at' => now(),
+                'notes' => $notes,
+            ]);
 
             $newPaid = $locked->paid_amount + $amount;
             $status = $newPaid === $locked->net_amount ? 'paid' : 'partial';
@@ -74,7 +93,7 @@ class RechargeService
             $this->auditLogger->log(
                 action: 'recharge.payment_recorded',
                 auditable: $locked,
-                newValues: ['amount' => $amount, 'status' => $status],
+                newValues: ['amount' => $amount, 'method' => $method, 'status' => $status],
                 userId: $actor->id,
             );
 
