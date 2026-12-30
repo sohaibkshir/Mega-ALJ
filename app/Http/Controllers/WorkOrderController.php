@@ -26,7 +26,7 @@ class WorkOrderController extends Controller
 
         $custodyItems = CustodyItem::query()
             ->with(['custody:id,technician_name', 'product:id,name,unit'])
-            ->whereRaw('(qty - consumed_qty - returned_qty) > 0')
+            ->whereRaw('(qty - consumed_qty - returned_qty - sold_qty) > 0')
             ->get();
 
         return view('work_orders.index', compact('workOrders', 'customers', 'custodyItems'));

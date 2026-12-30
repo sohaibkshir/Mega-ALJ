@@ -63,6 +63,12 @@
                 @endif
             </td>
         </tr>
+        @if($sale->custody_item_id)
+            <tr>
+                <th>مصدر البيع</th>
+                <td>بيع من عهدة الفني @if($sale->technician_name) — <strong>{{ $sale->technician_name }}</strong> @endif</td>
+            </tr>
+        @endif
         @if($sale->user)
             <tr>
                 <th>البائع</th>

@@ -58,7 +58,7 @@ class InventoryAndCustodyTest extends TestCase
 
     public function test_product_creation_and_stock_purchase_and_adjustment(): void
     {
-        $manager = $this->userWithPermissions(['products.manage', 'stock.manage', 'stock.adjust']);
+        $manager = $this->userWithPermissions(['products.manage', 'products.view_cost', 'stock.manage', 'stock.adjust']);
 
         $this->actingAs($manager)->post('/products', [
             'name' => 'كابل خارجي',

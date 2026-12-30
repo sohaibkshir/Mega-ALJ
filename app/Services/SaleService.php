@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\CustodyItem;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Payment;
@@ -183,6 +184,173 @@ class SaleService
         });
     }
 
+    public function createFromCustody(CustodyItem $custodyItem, array $data, User $actor): Sale
+    {
+        $contractNo = trim((string) ($data['contract_no'] ?? ''));
+        if ($contractNo === '') {
+            $this->fail('رقم العقد إجباري للبيع من العهدة.');
+        }
+
+        $localCustomer = Customer::query()->where('contract_no', $contractNo)->first();
+        $customerId = $localCustomer?->id;
+        $customerName = $localCustomer?->name ?? $this->subscriberLookup->findName($contractNo);
+
+        if (! $customerName) {
+            $this->fail('رقم العقد غير موجود.');
+        }
+
+        $paymentType = $data['payment_type'] ?? 'immediate';
+
+        if ($paymentType !== 'immediate' && ! $actor->hasPermission('sales.credit')) {
+            $this->fail('ليس لديك صلاحية البيع الآجل أو التقسيط.');
+        }
+
+        return DB::transaction(function () use ($custodyItem, $data, $customerId, $contractNo, $customerName, $paymentType, $actor): Sale {
+            $lockedItem = CustodyItem::query()->with('custody')->lockForUpdate()->findOrFail($custodyItem->id);
+            $product = Product::query()->findOrFail($lockedItem->product_id);
+
+            $qty = (int) round(($data['qty'] ?? 0) * 1000);
+            $discount = (int) round(($data['discount'] ?? 0) * 1000);
+
+            if ($qty <= 0 || $qty % 1000 !== 0) {
+                $this->fail('الكمية يجب أن تكون عدداً صحيحاً أكبر من صفر.');
+            }
+
+            if ($qty > $lockedItem->remainingQty()) {
+                $this->fail('الكمية المطلوبة أكبر من المتبقي في عهدة الفني.');
+            }
+
+            if ($discount > 0 && ! $actor->hasPermission('sales.discount') && ! $actor->hasPermission('sales.discount_override')) {
+                $this->fail('ليس لديك صلاحية تطبيق تخفيض.');
+            }
+
+            if ($discount > $product->price) {
+                $this->fail('التخفيض أكبر من السعر.');
+            }
+
+            if ($discount > $product->max_discount && ! $actor->hasPermission('sales.discount_override')) {
+                $this->fail('ليس لديك صلاحية تجاوز سقف التخفيض.');
+            }
+
+            $total = intdiv(($product->price - $discount) * $qty, 1000);
+            $downPayment = 0;
+            $isNewInstallation = (bool) ($data['is_new_installation'] ?? false);
+            $installmentRows = [];
+
+            if ($paymentType === 'installment') {
+                if (! $isNewInstallation) {
+                    $this->fail('التقسيط متاح للتركيب الجديد فقط.');
+                }
+
+                $downPayment = (int) round(($data['down_payment'] ?? 0) * 1000);
+                $installmentsSum = 0;
+
+                foreach ($data['installments'] ?? [] as $row) {
+                    if (empty($row['due_date']) || empty($row['amount'])) {
+                        continue;
+                    }
+                    $amount = (int) round($row['amount'] * 1000);
+                    if ($amount <= 0) {
+                        continue;
+                    }
+                    $installmentsSum += $amount;
+                    $installmentRows[] = [
+                        'due_date' => $row['due_date'],
+                        'amount' => $amount,
+                    ];
+                }
+
+                if ($installmentRows === [] || ($downPayment + $installmentsSum) !== $total) {
+                    $this->fail('مجموع الدفعة المقدمة والأقساط يجب أن يساوي إجمالي الفاتورة.');
+                }
+            }
+
+            $method = $paymentType === 'credit' ? null : ($data['method'] ?? null);
+            $cashAmount = (int) round(($data['cash_amount'] ?? 0) * 1000);
+
+            if ($paymentType === 'immediate' && empty($method)) {
+                $this->fail('يرجى تحديد طريقة الدفع.');
+            }
+
+            if ($paymentType === 'installment' && $downPayment > 0 && empty($method)) {
+                $this->fail('يرجى تحديد طريقة دفع الدفعة المقدمة.');
+            }
+
+            $payableNow = match ($paymentType) {
+                'immediate' => $total,
+                'installment' => $downPayment,
+                default => 0,
+            };
+
+            if ($payableNow > 0 && in_array($method, ['cash_card', 'cash_transfer'], true)) {
+                $secondPart = $payableNow - $cashAmount;
+                if ($cashAmount <= 0 || $secondPart <= 0) {
+                    $this->fail('في الدفع المختلط يجب أن يكون المبلغ النقدي والباقي للطريقة الثانية أكبر من صفر.');
+                }
+            }
+
+            $lockedItem->increment('sold_qty', $qty);
+
+            $invoiceNo = (int) Sale::query()->lockForUpdate()->max('invoice_no') + 1;
+
+            $sale = Sale::create([
+                'invoice_no' => $invoiceNo,
+                'custody_item_id' => $lockedItem->id,
+                'customer_id' => $customerId,
+                'contract_no' => $contractNo,
+                'customer' => $customerName,
+                'technician_name' => $lockedItem->custody?->technician_name,
+                'user_id' => $actor->id,
+                'method' => $method,
+                'payment_type' => $paymentType,
+                'status' => 'completed',
+                'total' => $total,
+                'down_payment' => $downPayment,
+                'is_new_installation' => $isNewInstallation,
+            ]);
+
+            $sale->items()->create([
+                'product_id' => $product->id,
+                'qty' => $qty,
+                'price' => $product->price,
+                'cost' => $product->cost,
+                'discount' => $discount,
+            ]);
+
+            if ($installmentRows !== []) {
+                $sale->installments()->createMany($installmentRows);
+            }
+
+            Invoice::create([
+                'sale_id' => $sale->id,
+                'invoice_no' => $invoiceNo,
+                'issued_at' => now(),
+            ]);
+
+            if ($sale->payment_type === 'immediate') {
+                $this->recordInitialPayments($sale, $sale->total, $cashAmount, $actor->id);
+            } elseif ($sale->payment_type === 'installment' && $sale->down_payment > 0) {
+                $this->recordInitialPayments($sale, $sale->down_payment, $cashAmount, $actor->id, 'دفعة مقدمة للتقسيط');
+            }
+
+            $this->auditLogger->log(
+                action: 'custody.sold',
+                auditable: $sale,
+                newValues: [
+                    'invoice_no' => $invoiceNo,
+                    'custody_item_id' => $lockedItem->id,
+                    'technician_name' => $lockedItem->custody?->technician_name,
+                    'contract_no' => $contractNo,
+                    'qty' => $qty,
+                    'total' => $total,
+                ],
+                userId: $actor->id,
+            );
+
+            return $sale->fresh();
+        });
+    }
+
     public function cancel(int $saleId, string $reason, User $actor): Sale
     {
         return DB::transaction(function () use ($saleId, $reason, $actor): Sale {
@@ -190,7 +358,15 @@ class SaleService
 
             abort_unless($sale?->status === 'completed', 409);
 
-            $this->stockService->restoreForCancelledSale($sale, $actor, $reason);
+            if ($sale->custody_item_id !== null) {
+                $lockedItem = CustodyItem::query()->lockForUpdate()->findOrFail($sale->custody_item_id);
+                $soldQty = (int) $sale->items()->sum('qty');
+                $lockedItem->update([
+                    'sold_qty' => max(0, $lockedItem->sold_qty - $soldQty),
+                ]);
+            } else {
+                $this->stockService->restoreForCancelledSale($sale, $actor, $reason);
+            }
 
             $netByMethod = $sale->payments()
                 ->selectRaw('method, COALESCE(SUM(amount), 0) as net_amount')

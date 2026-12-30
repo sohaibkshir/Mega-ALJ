@@ -12,6 +12,7 @@ use App\Http\Controllers\RechargeController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SaleController;
 use App\Http\Controllers\StockController;
+use App\Http\Controllers\StocktakeController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\WorkOrderController;
 use Illuminate\Http\Request;
@@ -59,10 +60,17 @@ Route::middleware('auth')->group(function () {
     Route::post('/stock/purchase', [StockController::class, 'purchase'])->name('stock.purchase');
     Route::post('/stock/adjust', [StockController::class, 'adjust'])->name('stock.adjust');
 
+    Route::get('/stock/stocktakes', [StocktakeController::class, 'index'])->name('stocktakes.index');
+    Route::post('/stock/stocktakes', [StocktakeController::class, 'store'])->name('stocktakes.store');
+    Route::post('/stock/stocktakes/{stocktake}/apply', [StocktakeController::class, 'apply'])->name('stocktakes.apply');
+    Route::post('/stock/stocktakes/{stocktake}/cancel', [StocktakeController::class, 'cancel'])->name('stocktakes.cancel');
+
     Route::get('/custodies', [CustodyController::class, 'index'])->name('custodies.index');
     Route::post('/custodies', [CustodyController::class, 'store'])->name('custodies.store');
     Route::get('/custodies/{custody}/receipt', [CustodyController::class, 'receipt'])->name('custodies.receipt');
     Route::post('/custodies/items/{custodyItem}/return', [CustodyController::class, 'returnItem'])->name('custodies.return-item');
+    Route::get('/custodies/items/{custodyItem}/sell', [CustodyController::class, 'sellForm'])->name('custodies.sell-form');
+    Route::post('/custodies/items/{custodyItem}/sell', [CustodyController::class, 'sell'])->name('custodies.sell');
 
     // Phase 3: Customers & Contract Binding (Read-Only API)
     Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');

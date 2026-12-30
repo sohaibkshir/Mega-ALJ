@@ -5,7 +5,7 @@
 @section('content')
 <h1 class="page-title">الأصناف والأسعار</h1>
 
-@can('manage', \App\Models\Product::class)
+@if(auth()->user()->can('manage', \App\Models\Product::class) && auth()->user()->can('viewCost', \App\Models\Product::class))
 <div class="card">
     <h2 style="margin-top:0;font-size:18px">إضافة صنف جديد</h2>
     <form method="post" action="{{ route('products.store') }}">
@@ -42,7 +42,7 @@
         <button type="submit" class="btn btn-primary">حفظ الصنف</button>
     </form>
 </div>
-@endcan
+@endif
 
 <div class="card">
     <h2 style="margin-top:0;font-size:18px">قائمة الأصناف</h2>
@@ -61,6 +61,9 @@
                     <th>سقف التخفيض</th>
                     <th>الرصيد الحالي</th>
                     <th>الحالة</th>
+                    @can('manage', \App\Models\Product::class)
+                        <th>تعديل</th>
+                    @endcan
                 </tr>
             </thead>
             <tbody>
@@ -85,6 +88,47 @@
                                 <span class="badge badge-success">متوفر</span>
                             @endif
                         </td>
+                        @can('manage', \App\Models\Product::class)
+                            <td>
+                                <details>
+                                    <summary class="btn" style="padding:4px 10px;cursor:pointer;display:inline-block">تعديل</summary>
+                                    <form method="post" action="{{ route('products.update', $product) }}" style="margin-top:8px;min-width:260px;padding:10px;border:1px solid var(--border);border-radius:8px;background:#fff">
+                                        @csrf
+                                        @method('PUT')
+                                        <div class="field">
+                                            <label>اسم الصنف</label>
+                                            <input name="name" type="text" class="input" value="{{ $product->name }}" required>
+                                        </div>
+                                        <div class="field">
+                                            <label>الوحدة</label>
+                                            <select name="unit">
+                                                <option value="قطعة" {{ $product->unit === 'قطعة' ? 'selected' : '' }}>قطعة</option>
+                                                <option value="متر" {{ $product->unit === 'متر' ? 'selected' : '' }}>متر</option>
+                                            </select>
+                                        </div>
+                                        <div class="field">
+                                            <label>السعر (د.ل)</label>
+                                            <input name="price" type="number" step="0.001" min="0" class="input" value="{{ number_format($product->price / 1000, 3, '.', '') }}" required>
+                                        </div>
+                                        @can('viewCost', \App\Models\Product::class)
+                                            <div class="field">
+                                                <label>التكلفة (د.ل)</label>
+                                                <input name="cost" type="number" step="0.001" min="0" class="input" value="{{ number_format($product->cost / 1000, 3, '.', '') }}" required>
+                                            </div>
+                                        @endcan
+                                        <div class="field">
+                                            <label>سقف التخفيض (د.ل)</label>
+                                            <input name="max_discount" type="number" step="0.001" min="0" class="input" value="{{ number_format($product->max_discount / 1000, 3, '.', '') }}" required>
+                                        </div>
+                                        <div class="field">
+                                            <label>حد التنبيه</label>
+                                            <input name="min_stock" type="number" step="1" min="0" class="input" value="{{ (int) ($product->min_stock / 1000) }}" required>
+                                        </div>
+                                        <button type="submit" class="btn btn-primary">حفظ التعديل</button>
+                                    </form>
+                                </details>
+                            </td>
+                        @endcan
                     </tr>
                 @endforeach
             </tbody>

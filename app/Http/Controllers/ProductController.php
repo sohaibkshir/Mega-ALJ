@@ -48,22 +48,47 @@ class ProductController extends Controller
     public function update(StoreProductRequest $request, Product $product, AuditLogger $auditLogger): RedirectResponse
     {
         $data = $request->validated();
-        $oldValues = ['price' => $product->price, 'max_discount' => $product->max_discount, 'min_stock' => $product->min_stock];
+        $canViewCost = $request->user()->can('viewCost', Product::class);
 
-        $product->update([
+        $oldValues = [
+            'name' => $product->name,
+            'unit' => $product->unit,
+            'price' => $product->price,
+            'max_discount' => $product->max_discount,
+            'min_stock' => $product->min_stock,
+        ];
+
+        $payload = [
             'name' => $data['name'],
             'unit' => $data['unit'],
             'price' => (int) round($data['price'] * 1000),
-            'cost' => (int) round($data['cost'] * 1000),
             'max_discount' => (int) round($data['max_discount'] * 1000),
             'min_stock' => (int) round($data['min_stock'] * 1000),
-        ]);
+        ];
+
+        if ($canViewCost) {
+            $oldValues['cost'] = $product->cost;
+            $payload['cost'] = (int) round($data['cost'] * 1000);
+        }
+
+        $product->update($payload);
+
+        $newValues = [
+            'name' => $product->name,
+            'unit' => $product->unit,
+            'price' => $product->price,
+            'max_discount' => $product->max_discount,
+            'min_stock' => $product->min_stock,
+        ];
+        if ($canViewCost) {
+            $newValues['cost'] = $product->cost;
+        }
 
         $auditLogger->log(
             action: 'product.updated',
             auditable: $product,
             oldValues: $oldValues,
-            newValues: ['price' => $product->price, 'max_discount' => $product->max_discount, 'min_stock' => $product->min_stock],
+            newValues: $newValues,
         );
 
         return redirect()->route('products.index')->with('status', "تم تحديث الصنف {$product->name}.");

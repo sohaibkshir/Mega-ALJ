@@ -30,7 +30,11 @@
             <tr>
                 <th>الصنف</th>
                 <th>الوحدة</th>
-                <th>الكمية المسلمة</th>
+                <th>مسلّم</th>
+                <th>مرجع</th>
+                <th>مستهلك</th>
+                <th>مباع</th>
+                <th>متبقي</th>
             </tr>
         </thead>
         <tbody>
@@ -39,6 +43,10 @@
                     <td>{{ $item->product?->name }}</td>
                     <td>{{ $item->product?->unit }}</td>
                     <td><span class="num">{{ $item->qty / 1000 }}</span></td>
+                    <td><span class="num">{{ $item->returned_qty / 1000 }}</span></td>
+                    <td><span class="num">{{ $item->consumed_qty / 1000 }}</span></td>
+                    <td><span class="num">{{ $item->sold_qty / 1000 }}</span></td>
+                    <td><strong class="num">{{ $item->remainingQty() / 1000 }}</strong></td>
                 </tr>
             @endforeach
         </tbody>

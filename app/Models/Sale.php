@@ -17,9 +17,11 @@ class Sale extends Model
 
     protected $fillable = [
         'invoice_no',
+        'custody_item_id',
         'customer_id',
         'contract_no',
         'customer',
+        'technician_name',
         'user_id',
         'approved_by',
         'approved_at',
@@ -44,6 +46,11 @@ class Sale extends Model
             'approved_at' => 'datetime',
             'cancelled_at' => 'datetime',
         ];
+    }
+
+    public function custodyItem(): BelongsTo
+    {
+        return $this->belongsTo(CustodyItem::class);
     }
 
     public function customerRecord(): BelongsTo

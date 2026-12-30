@@ -1,0 +1,52 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Stocktake extends Model
+{
+    protected $attributes = [
+        'status' => 'draft',
+    ];
+
+    protected $fillable = [
+        'user_id',
+        'status',
+        'notes',
+        'applied_by',
+        'applied_at',
+        'cancelled_by',
+        'cancelled_at',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'applied_at' => 'datetime',
+            'cancelled_at' => 'datetime',
+        ];
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function appliedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'applied_by');
+    }
+
+    public function cancelledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
+    }
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(StocktakeItem::class);
+    }
+}

@@ -150,14 +150,25 @@ class SaleController extends Controller
         ]);
     }
 
-    public function invoice(int $id): View
+    public function invoice(Request $request, int $id): View
     {
-        $this->authorize('viewAny', Sale::class);
+        $user = $request->user();
 
         $sale = Sale::query()
             ->with(['items.product', 'user:id,name', 'payments'])
             ->whereIn('status', ['completed', 'cancelled'])
             ->findOrFail($id);
+
+        $canViewOwnCustodySale = $user->hasPermission('custody.sell')
+            && $sale->custody_item_id !== null
+            && (int) $sale->user_id === (int) $user->id;
+
+        abort_unless(
+            $user->can('viewAny', Sale::class)
+                || $user->hasPermission('sales.list')
+                || $canViewOwnCustodySale,
+            403,
+        );
 
         return view('sales.invoice', [
             'sale' => $sale,
