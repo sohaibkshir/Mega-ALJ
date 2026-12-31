@@ -50,7 +50,11 @@ class SaleController extends Controller
 
     public function suggestCustomers(Request $request): JsonResponse
     {
-        $this->authorize('viewAny', Sale::class);
+        abort_unless(
+            $request->user()->can('viewAny', Sale::class)
+                || $request->user()->can('sellFromCustody', Product::class),
+            403,
+        );
 
         $term = trim((string) $request->query('q', ''));
         if ($term === '') {

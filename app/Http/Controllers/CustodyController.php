@@ -119,6 +119,7 @@ class CustodyController extends Controller
 
         $data = $request->validate([
             'contract_no' => ['required', 'string', 'max:50'],
+            'subscriber_name' => ['required', 'string', 'max:255'],
             'qty' => ['required', 'integer', 'gt:0'],
             'discount' => ['nullable', 'numeric', 'min:0'],
             'payment_type' => ['nullable', 'in:immediate,credit,installment'],

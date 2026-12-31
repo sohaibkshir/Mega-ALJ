@@ -40,6 +40,28 @@
             <p>التكلفة: <strong class="num">{{ number_format($report['cost_total'] / 1000, 3) }}</strong> د.ل</p>
             <p>صافي الربح التقديري: <strong class="num">{{ number_format($report['profit_total'] / 1000, 3) }}</strong> د.ل</p>
         @endif
+        @if($report['sales']->isNotEmpty())
+            <table>
+                <thead>
+                    <tr>
+                        <th>الفاتورة</th>
+                        <th>المشترك</th>
+                        <th>عهدة الفني</th>
+                        <th>الإجمالي</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($report['sales'] as $sale)
+                        <tr>
+                            <td><span class="num">#{{ $sale->invoice_no }}</span></td>
+                            <td>{{ $sale->customer ?? '—' }}</td>
+                            <td>{{ $sale->custody_item_id ? ($sale->technician_name ?? '—') : '—' }}</td>
+                            <td><span class="num">{{ number_format($sale->total / 1000, 3) }}</span> د.ل</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        @endif
     @elseif($reportType === 'cashbox')
         <p>النقدي المقبوض: <strong class="num">{{ number_format($report['cash_received'] / 1000, 3) }}</strong> د.ل</p>
         <p>الحوالات: <strong class="num">{{ number_format(($report['cashbox']['transfer'] ?? 0) / 1000, 3) }}</strong> د.ل</p>

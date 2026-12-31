@@ -94,11 +94,11 @@
                                                 <form method="post" action="{{ route('custodies.return-item', $item) }}" style="display:inline-flex;gap:4px" onsubmit="return confirm('تأكيد إرجاع الكمية للمخزن؟')">
                                                     @csrf
                                                     <input type="number" step="1" min="1" max="{{ (int) floor($item->remainingQty() / 1000) }}" name="qty" class="input" style="width:80px;padding:4px 6px" required>
-                                                    <button type="submit" class="btn" style="padding:4px 8px">إرجاع</button>
+                                                    <button type="submit" class="btn" style="padding:4px 8px">إرجاع عهدة</button>
                                                 </form>
                                             @endcan
                                             @can('sellFromCustody', \App\Models\Product::class)
-                                                <a class="btn btn-primary" style="padding:4px 10px" href="{{ route('custodies.sell-form', $item) }}">بيع لمشترك</a>
+                                                <a class="btn btn-primary" style="padding:4px 10px" href="{{ route('custodies.sell-form', $item) }}">بيع عهدة</a>
                                             @endcan
                                         </div>
                                     @endif

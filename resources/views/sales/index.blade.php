@@ -86,7 +86,12 @@
                     <tr>
                         <td><span class="num">#{{ $sale->invoice_no }}</span></td>
                         <td><span class="num">{{ $sale->created_at?->format('Y-m-d H:i') }}</span></td>
-                        <td>{{ $sale->customer ?? '—' }} @if($sale->contract_no) (<span class="num">{{ $sale->contract_no }}</span>) @endif</td>
+                        <td>
+                            {{ $sale->customer ?? '—' }} @if($sale->contract_no) (<span class="num">{{ $sale->contract_no }}</span>) @endif
+                            @if($sale->custody_item_id)
+                                <div>عهدة الفني: {{ $sale->technician_name ?? '—' }}</div>
+                            @endif
+                        </td>
                         <td>{{ $typeLabels[$sale->payment_type] ?? $sale->payment_type }}</td>
                         <td>
                             @if($netByMethod->isEmpty())

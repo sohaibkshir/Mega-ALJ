@@ -27,6 +27,9 @@ class ReportService
 
         $salesCount = (clone $salesQuery)->count();
         $salesTotal = (int) (clone $salesQuery)->sum('total');
+        $sales = (clone $salesQuery)
+            ->latest('id')
+            ->get();
 
         $discountsTotal = (int) SaleItem::query()
             ->whereHas('sale', fn ($q) => $q->where('status', 'completed')->whereBetween('created_at', [$from, $to]))
@@ -111,6 +114,7 @@ class ReportService
             'to' => $toDate,
             'sales_count' => $salesCount,
             'sales_total' => $salesTotal,
+            'sales' => $sales,
             'discounts_total' => $discountsTotal,
             'cost_total' => $costTotal,
             'profit_total' => $profitTotal,

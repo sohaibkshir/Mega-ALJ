@@ -28,6 +28,9 @@
                     <div style="font-size:13px;color:var(--muted)">
                         تاريخ الفاتورة: <span class="num">{{ $sale->created_at?->format('Y-m-d') }}</span> |
                         الإجمالي: <strong class="num">{{ number_format($sale->total / 1000, 3) }}</strong> د.ل
+                        @if($sale->custody_item_id)
+                            | عهدة الفني: {{ $sale->technician_name ?? '—' }}
+                        @endif
                         @if($firstDate && $lastDate)
                             | المدة: من <span class="num">{{ $firstDate->format('Y-m-d') }}</span> إلى <span class="num">{{ $lastDate->format('Y-m-d') }}</span> (<span class="num">{{ $durationDays }}</span> يوم)
                         @endif
@@ -97,6 +100,7 @@
                 <tr>
                     <th>الفاتورة</th>
                     <th>التاريخ</th>
+                    <th>عهدة الفني</th>
                     <th>الإجمالي</th>
                     <th>المدفوع</th>
                     <th>المتبقي</th>
@@ -112,6 +116,7 @@
                     <tr>
                         <td><a href="{{ route('sales.invoice', $sale->id) }}"><span class="num">#{{ $sale->invoice_no }}</span></a></td>
                         <td><span class="num">{{ $sale->created_at?->format('Y-m-d') }}</span></td>
+                        <td>{{ $sale->custody_item_id ? ($sale->technician_name ?? '—') : '—' }}</td>
                         <td><span class="num">{{ number_format($sale->total / 1000, 3) }}</span> د.ل</td>
                         <td><span class="num">{{ number_format($paid / 1000, 3) }}</span> د.ل</td>
                         <td><strong class="num">{{ number_format($remaining / 1000, 3) }}</strong> د.ل</td>

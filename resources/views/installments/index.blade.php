@@ -15,6 +15,7 @@
                 <tr>
                     <th>المشترك</th>
                     <th>رقم العقد</th>
+                    <th>عهدة الفني</th>
                     <th>عدد الفواتير</th>
                     <th>إجمالي المتبقي</th>
                     <th>التفاصيل</th>
@@ -30,6 +31,7 @@
                             @endif
                         </td>
                         <td><span class="num">{{ $group['contract_no'] ?? '—' }}</span></td>
+                        <td>{{ $group['technicians'] ?: '—' }}</td>
                         <td><span class="num">{{ $group['invoices_count'] }}</span></td>
                         <td><strong class="num">{{ number_format($group['remaining'] / 1000, 3) }}</strong> د.ل</td>
                         <td>
@@ -52,6 +54,7 @@
                 <tr>
                     <th>المشترك</th>
                     <th>رقم العقد</th>
+                    <th>عهدة الفني</th>
                     <th>عدد الفواتير</th>
                     <th>إجمالي المتبقي</th>
                     <th>التفاصيل</th>
@@ -62,6 +65,7 @@
                     <tr>
                         <td>{{ $group['customer'] }}</td>
                         <td><span class="num">{{ $group['contract_no'] ?? '—' }}</span></td>
+                        <td>{{ $group['technicians'] ?: '—' }}</td>
                         <td><span class="num">{{ $group['invoices_count'] }}</span></td>
                         <td><strong class="num">{{ number_format($group['remaining'] / 1000, 3) }}</strong> د.ل</td>
                         <td>

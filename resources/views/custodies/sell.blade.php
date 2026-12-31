@@ -22,6 +22,11 @@
             <div class="field">
                 <label for="contract_no">رقم العقد (إجباري)</label>
                 <input id="contract_no" name="contract_no" type="text" class="input" value="{{ old('contract_no') }}" required>
+                <div id="custody-customer-suggestions" class="autocomplete-list" role="listbox" hidden></div>
+            </div>
+            <div class="field">
+                <label for="subscriber_name">اسم المشترك (إجباري)</label>
+                <input id="subscriber_name" name="subscriber_name" type="text" class="input" value="{{ old('subscriber_name') }}" required>
             </div>
             <div class="field">
                 <label for="qty">الكمية (عدد صحيح)</label>
@@ -92,6 +97,9 @@
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     const form = document.getElementById('custody-sell-form');
+    const contractEl = document.getElementById('contract_no');
+    const subscriberNameEl = document.getElementById('subscriber_name');
+    const suggestionsEl = document.getElementById('custody-customer-suggestions');
     const typeEl = document.getElementById('payment_type');
     const methodWrap = document.getElementById('cs-method-wrap');
     const methodEl = document.getElementById('method');
@@ -99,6 +107,70 @@ document.addEventListener('DOMContentLoaded', () => {
     const cashEl = document.getElementById('cash_amount');
     const instWrap = document.getElementById('cs-installment-wrap');
     if (!form) return;
+
+    let customerSearchTimer = null;
+    const hideCustomerSuggestions = () => {
+        if (!suggestionsEl) return;
+        suggestionsEl.hidden = true;
+        suggestionsEl.innerHTML = '';
+    };
+
+    const selectCustomer = (customer) => {
+        if (contractEl) contractEl.value = customer.contract_no || '';
+        if (subscriberNameEl) subscriberNameEl.value = customer.name || '';
+        hideCustomerSuggestions();
+    };
+
+    const searchCustomers = () => {
+        const query = contractEl?.value.trim() || '';
+        if (!suggestionsEl || query.length < 1) {
+            hideCustomerSuggestions();
+            return;
+        }
+
+        clearTimeout(customerSearchTimer);
+        customerSearchTimer = setTimeout(async () => {
+            try {
+                const response = await fetch(`{{ route('customers.suggest') }}?q=${encodeURIComponent(query)}`, {
+                    headers: { 'Accept': 'application/json' },
+                });
+                if (!response.ok) {
+                    hideCustomerSuggestions();
+                    return;
+                }
+
+                const customers = await response.json();
+                const exactCustomer = customers.find((customer) => customer.contract_no === query);
+                if (exactCustomer) selectCustomer(exactCustomer);
+                if (!Array.isArray(customers) || customers.length === 0) {
+                    hideCustomerSuggestions();
+                    return;
+                }
+
+                suggestionsEl.innerHTML = '';
+                customers.forEach((customer) => {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'autocomplete-item';
+                    button.setAttribute('role', 'option');
+                    button.textContent = customer.contract_no
+                        ? `${customer.name} — ${customer.contract_no}`
+                        : customer.name;
+                    button.addEventListener('mousedown', (event) => {
+                        event.preventDefault();
+                        selectCustomer(customer);
+                    });
+                    suggestionsEl.appendChild(button);
+                });
+                suggestionsEl.hidden = false;
+            } catch (error) {
+                hideCustomerSuggestions();
+            }
+        }, 250);
+    };
+
+    contractEl?.addEventListener('input', searchCustomers);
+    contractEl?.addEventListener('blur', () => setTimeout(hideCustomerSuggestions, 150));
 
     const sync = () => {
         const type = typeEl?.value || 'immediate';

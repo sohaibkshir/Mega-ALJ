@@ -39,6 +39,11 @@ class InstallmentController extends Controller
                     'key' => $key,
                     'customer' => $first->customer ?? '—',
                     'contract_no' => $first->contract_no,
+                    'technicians' => $sales
+                        ->pluck('technician_name')
+                        ->filter()
+                        ->unique()
+                        ->implode('، '),
                     'invoices_count' => $sales->count(),
                     'remaining' => $remaining,
                     'overdue_count' => $overdueCount,
@@ -64,6 +69,11 @@ class InstallmentController extends Controller
                     'key' => $key,
                     'customer' => $first->customer ?? '—',
                     'contract_no' => $first->contract_no,
+                    'technicians' => $sales
+                        ->pluck('technician_name')
+                        ->filter()
+                        ->unique()
+                        ->implode('، '),
                     'invoices_count' => $sales->count(),
                     'remaining' => $remaining,
                 ];

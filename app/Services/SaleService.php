@@ -199,6 +199,15 @@ class SaleService
             $this->fail('رقم العقد غير موجود.');
         }
 
+        $subscriberName = trim((string) ($data['subscriber_name'] ?? ''));
+        if ($subscriberName === '') {
+            $this->fail('اسم المشترك إجباري للبيع من العهدة.');
+        }
+
+        if ($subscriberName !== $customerName) {
+            $this->fail('اسم المشترك لا يطابق الاسم المسجل لرقم العقد.');
+        }
+
         $paymentType = $data['payment_type'] ?? 'immediate';
 
         if ($paymentType !== 'immediate' && ! $actor->hasPermission('sales.credit')) {
