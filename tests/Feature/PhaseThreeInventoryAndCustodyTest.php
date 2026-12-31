@@ -61,6 +61,86 @@ class PhaseThreeInventoryAndCustodyTest extends TestCase
             ->assertDontSee('فني نشط');
     }
 
+    public function test_custodies_are_grouped_by_normalized_technician_and_details_show_open_receipts(): void
+    {
+        $user = $this->userWithPermissions(['custody.manage', 'custody.sell']);
+        $product = Product::create(['name' => 'راوتر التفاصيل', 'unit' => 'قطعة', 'price' => 100000, 'cost' => 60000, 'max_discount' => 0, 'min_stock' => 0]);
+
+        $firstCustody = Custody::create([
+            'technician_name' => '  فني   واحد  ',
+            'delivered_by' => $user->id,
+            'delivered_at' => now()->subDay(),
+        ]);
+        $firstCustody->items()->create(['product_id' => $product->id, 'qty' => 2000, 'consumed_qty' => 500, 'returned_qty' => 250]);
+
+        $secondCustody = Custody::create([
+            'technician_name' => 'فني واحد',
+            'delivered_by' => $user->id,
+            'delivered_at' => now(),
+        ]);
+        $secondCustody->items()->create(['product_id' => $product->id, 'qty' => 3000, 'consumed_qty' => 0, 'returned_qty' => 0]);
+
+        $response = $this->actingAs($user)->get('/custodies');
+
+        $response->assertOk()
+            ->assertSee('فني واحد')
+            ->assertSee('راوتر التفاصيل')
+            ->assertSee('تفاصيل')
+            ->assertSee('2');
+
+        $this->actingAs($user)
+            ->get('/custodies?technician='.urlencode('فني واحد'))
+            ->assertOk()
+            ->assertSee("إيصال العهدة #{$firstCustody->id}")
+            ->assertSee("إيصال العهدة #{$secondCustody->id}")
+            ->assertSee('المسلِّم')
+            ->assertSee('مسلّم')
+            ->assertSee('مرجع')
+            ->assertSee('مستهلك')
+            ->assertSee('مباع')
+            ->assertSee('متبقي')
+            ->assertSee('إرجاع عهدة')
+            ->assertSee('بيع عهدة')
+            ->assertSee('إيصال A5');
+    }
+
+    public function test_custody_technician_pagination_is_applied_after_grouping(): void
+    {
+        $user = $this->userWithPermissions(['custody.manage']);
+        $product = Product::create(['name' => 'صنف pagination', 'unit' => 'قطعة', 'price' => 100000, 'cost' => 60000, 'max_discount' => 0, 'min_stock' => 0]);
+
+        for ($index = 1; $index <= 21; $index++) {
+            $custody = Custody::create([
+                'technician_name' => "فني pagination {$index}",
+                'delivered_by' => $user->id,
+                'delivered_at' => now()->addSeconds($index),
+            ]);
+            $custody->items()->create(['product_id' => $product->id, 'qty' => 1000]);
+        }
+
+        $this->actingAs($user)
+            ->get('/custodies')
+            ->assertOk()
+            ->assertSee('page=2');
+
+        $this->actingAs($user)
+            ->get('/custodies?page=2')
+            ->assertOk()
+            ->assertSee('فني pagination 1');
+    }
+
+    public function test_returning_last_open_item_returns_to_the_technician_list(): void
+    {
+        $user = $this->userWithPermissions(['custody.manage']);
+        $product = Product::create(['name' => 'صنف إرجاع كامل', 'unit' => 'قطعة', 'price' => 100000, 'cost' => 60000, 'max_discount' => 0, 'min_stock' => 0]);
+        $custody = Custody::create(['technician_name' => 'فني منتهٍ', 'delivered_by' => $user->id, 'delivered_at' => now()]);
+        $item = $custody->items()->create(['product_id' => $product->id, 'qty' => 1000]);
+
+        $this->actingAs($user)
+            ->post(route('custodies.return-item', $item), ['qty' => 1])
+            ->assertRedirect(route('custodies.index'));
+    }
+
     public function test_stock_page_filters_movements_by_product(): void
     {
         $user = $this->userWithPermissions(['stock.manage']);

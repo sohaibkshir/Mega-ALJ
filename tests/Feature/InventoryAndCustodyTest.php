@@ -163,9 +163,150 @@ class InventoryAndCustodyTest extends TestCase
         $custodyItem = $custody->items()->firstOrFail();
         $this->actingAs($user)
             ->post("/custodies/items/{$custodyItem->id}/return", ['qty' => 1])
-            ->assertRedirect('/custodies');
+            ->assertRedirect(route('custodies.index', [
+                'tab' => 'active',
+                'technician' => 'أحمد الفني',
+            ]));
 
         $this->assertSame(4000, $router->currentStock());
         $this->assertSame(1000, $custodyItem->fresh()->remainingQty());
+    }
+
+    public function test_custody_issue_accepts_five_distinct_products(): void
+    {
+        $user = $this->userWithPermissions(['custody.manage']);
+        $products = collect();
+
+        for ($index = 1; $index <= 5; $index++) {
+            $product = Product::create([
+                'name' => "صنف عهدة {$index}",
+                'unit' => 'قطعة',
+                'price' => 100000,
+                'cost' => 60000,
+                'max_discount' => 0,
+                'min_stock' => 0,
+            ]);
+            StockMovement::create([
+                'product_id' => $product->id,
+                'qty' => 5000,
+                'type' => 'purchase',
+                'user_id' => $user->id,
+            ]);
+            $products->push($product);
+        }
+
+        $response = $this->actingAs($user)->post(route('custodies.store'), [
+            'technician_name' => 'فني خمسة أصناف',
+            'items' => $products->map(fn (Product $product): array => [
+                'product_id' => $product->id,
+                'qty' => 1,
+            ])->all(),
+        ]);
+
+        $custody = Custody::firstOrFail();
+        $response->assertRedirect(route('custodies.receipt', $custody));
+        $this->assertCount(5, $custody->items);
+
+        foreach ($products as $product) {
+            $this->assertSame(4000, $product->fresh()->currentStock());
+        }
+    }
+
+    public function test_custody_issue_rejects_duplicate_products_before_changing_stock(): void
+    {
+        $user = $this->userWithPermissions(['custody.manage']);
+        $product = Product::create([
+            'name' => 'صنف مكرر',
+            'unit' => 'قطعة',
+            'price' => 100000,
+            'cost' => 60000,
+            'max_discount' => 0,
+            'min_stock' => 0,
+        ]);
+        StockMovement::create([
+            'product_id' => $product->id,
+            'qty' => 5000,
+            'type' => 'purchase',
+            'user_id' => $user->id,
+        ]);
+
+        $this->actingAs($user)
+            ->from(route('custodies.index'))
+            ->post(route('custodies.store'), [
+                'technician_name' => 'فني الصنف المكرر',
+                'items' => [
+                    ['product_id' => $product->id, 'qty' => 1],
+                    ['product_id' => $product->id, 'qty' => 2],
+                ],
+            ])
+            ->assertRedirect(route('custodies.index'))
+            ->assertSessionHasErrors('items')
+            ->assertSessionHasInput('items.0.qty', 1)
+            ->assertSessionHasInput('items.1.qty', 2);
+
+        $this->assertDatabaseCount('custodies', 0);
+        $this->assertSame(5000, $product->fresh()->currentStock());
+    }
+
+    public function test_custody_issue_rejects_incomplete_rows_without_silently_ignoring_them(): void
+    {
+        $user = $this->userWithPermissions(['custody.manage']);
+        $product = Product::create([
+            'name' => 'صنف صف ناقص',
+            'unit' => 'قطعة',
+            'price' => 100000,
+            'cost' => 60000,
+            'max_discount' => 0,
+            'min_stock' => 0,
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('custodies.store'), [
+                'technician_name' => 'فني صف ناقص',
+                'items' => [
+                    ['product_id' => $product->id, 'qty' => ''],
+                ],
+            ])
+            ->assertSessionHasErrors('items.0');
+
+        $this->assertDatabaseCount('custodies', 0);
+    }
+
+    public function test_custody_issue_with_insufficient_stock_changes_nothing(): void
+    {
+        $user = $this->userWithPermissions(['custody.manage']);
+        $shortProduct = Product::create([
+            'name' => 'صنف رصيده غير كاف',
+            'unit' => 'قطعة',
+            'price' => 100000,
+            'cost' => 60000,
+            'max_discount' => 0,
+            'min_stock' => 0,
+        ]);
+        $availableProduct = Product::create([
+            'name' => 'صنف رصيده كاف',
+            'unit' => 'قطعة',
+            'price' => 100000,
+            'cost' => 60000,
+            'max_discount' => 0,
+            'min_stock' => 0,
+        ]);
+
+        StockMovement::create(['product_id' => $shortProduct->id, 'qty' => 1000, 'type' => 'purchase', 'user_id' => $user->id]);
+        StockMovement::create(['product_id' => $availableProduct->id, 'qty' => 5000, 'type' => 'purchase', 'user_id' => $user->id]);
+
+        $this->actingAs($user)
+            ->post(route('custodies.store'), [
+                'technician_name' => 'فني رصيد غير كاف',
+                'items' => [
+                    ['product_id' => $shortProduct->id, 'qty' => 2],
+                    ['product_id' => $availableProduct->id, 'qty' => 1],
+                ],
+            ])
+            ->assertSessionHasErrors('stock');
+
+        $this->assertDatabaseCount('custodies', 0);
+        $this->assertSame(1000, $shortProduct->fresh()->currentStock());
+        $this->assertSame(5000, $availableProduct->fresh()->currentStock());
     }
 }

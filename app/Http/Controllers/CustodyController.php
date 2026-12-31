@@ -10,6 +10,7 @@ use App\Services\SaleService;
 use App\Services\StockService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -20,6 +21,7 @@ class CustodyController extends Controller
         $this->authorize('viewCustodies', Product::class);
 
         $tab = $request->query('tab') === 'history' ? 'history' : 'active';
+        $selectedTechnicianName = $this->normalizeTechnicianName((string) $request->query('technician', ''));
 
         $products = Product::query()
             ->withSum('stockMovements as stock_balance', 'qty')
@@ -40,29 +42,104 @@ class CustodyController extends Controller
             });
         }
 
-        $custodies = $custodiesQuery->paginate(20)->withQueryString();
+        $custodies = $custodiesQuery->get();
+        $technicianGroups = $custodies
+            ->groupBy(fn (Custody $custody): string => $this->normalizeTechnicianName($custody->technician_name))
+            ->map(function ($technicianCustodies, string $technicianName): array {
+                $items = $technicianCustodies->flatMap->items;
 
-        return view('custodies.index', compact('products', 'custodies', 'tab'));
+                return [
+                    'technician_name' => $technicianName,
+                    'custodies' => $technicianCustodies->sortByDesc('delivered_at')->values(),
+                    'receipt_count' => $technicianCustodies->count(),
+                    'last_delivered_at' => $technicianCustodies->max('delivered_at'),
+                    'items' => $items
+                        ->groupBy('product_id')
+                        ->map(function ($productItems): array {
+                            $firstItem = $productItems->first();
+
+                            return [
+                                'name' => $firstItem->product?->name,
+                                'unit' => $firstItem->product?->unit,
+                                'qty' => (int) $productItems->sum('qty'),
+                                'returned_qty' => (int) $productItems->sum('returned_qty'),
+                                'consumed_qty' => (int) $productItems->sum('consumed_qty'),
+                                'sold_qty' => (int) $productItems->sum('sold_qty'),
+                                'remaining_qty' => (int) $productItems->sum(fn (CustodyItem $item): int => $item->remainingQty()),
+                            ];
+                        })
+                        ->sortBy('name')
+                        ->values(),
+                ];
+            })
+            ->sortByDesc(fn (array $group): int => $group['last_delivered_at']?->timestamp ?? 0)
+            ->values();
+
+        $page = LengthAwarePaginator::resolveCurrentPage();
+        $perPage = 20;
+        $technicians = new LengthAwarePaginator(
+            $technicianGroups->forPage($page, $perPage)->values(),
+            $technicianGroups->count(),
+            $perPage,
+            $page,
+            [
+                'path' => $request->url(),
+                'query' => $request->query(),
+            ],
+        );
+
+        $selectedTechnician = $selectedTechnicianName !== ''
+            ? $technicianGroups->firstWhere('technician_name', $selectedTechnicianName)
+            : null;
+
+        $technicianNames = Custody::query()
+            ->pluck('technician_name')
+            ->map(fn (string $name): string => $this->normalizeTechnicianName($name))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values();
+
+        return view('custodies.index', compact('products', 'technicians', 'technicianNames', 'selectedTechnician', 'tab'));
     }
 
     public function store(StoreCustodyRequest $request, StockService $stockService): RedirectResponse
     {
         $data = $request->validated();
         $items = [];
+        $validationErrors = [];
+        $seenProductIds = [];
 
-        foreach ($data['items'] as $row) {
-            if (empty($row['product_id']) || empty($row['qty'])) {
+        foreach ($data['items'] as $index => $row) {
+            $productId = $row['product_id'] ?? null;
+            $quantity = $row['qty'] ?? null;
+
+            if ($productId === null || $productId === '' || $quantity === null || $quantity === '') {
+                $validationErrors["items.{$index}"] = 'يجب تحديد الصنف والكمية في كل صف.';
+
                 continue;
             }
 
+            if (isset($seenProductIds[(int) $productId])) {
+                $validationErrors['items'] = 'الصنف مكرر؛ ادمج الكمية في صف واحد قبل التسليم.';
+
+                continue;
+            }
+
+            $seenProductIds[(int) $productId] = true;
+
             $items[] = [
-                'product_id' => (int) $row['product_id'],
-                'qty' => (int) round($row['qty'] * 1000),
+                'product_id' => (int) $productId,
+                'qty' => (int) round($quantity * 1000),
             ];
         }
 
+        if ($validationErrors !== []) {
+            throw ValidationException::withMessages($validationErrors);
+        }
+
         if ($items === []) {
-            throw ValidationException::withMessages(['stock' => 'اختر صنفاً واحداً وكمية على الأقل.']);
+            throw ValidationException::withMessages(['items' => 'أضف صنفاً وكمية واحدة على الأقل.']);
         }
 
         $custody = $stockService->issueCustody(
@@ -100,7 +177,21 @@ class CustodyController extends Controller
             notes: $validated['notes'] ?? null,
         );
 
-        return redirect()->route('custodies.index')->with('status', 'تم إرجاع الكمية من العهدة إلى المخزن.');
+        $custodyItem->load('custody');
+        $technicianName = $this->normalizeTechnicianName($custodyItem->custody?->technician_name ?? '');
+        $hasOpenCustody = Custody::query()
+            ->with('items')
+            ->get()
+            ->contains(function (Custody $custody) use ($technicianName): bool {
+                return $this->normalizeTechnicianName($custody->technician_name) === $technicianName
+                    && $custody->items->contains(fn (CustodyItem $item): bool => $item->remainingQty() > 0);
+            });
+
+        $redirect = $hasOpenCustody
+            ? redirect()->route('custodies.index', ['tab' => 'active', 'technician' => $technicianName])
+            : redirect()->route('custodies.index');
+
+        return $redirect->with('status', 'تم إرجاع الكمية من العهدة إلى المخزن.');
     }
 
     public function sellForm(CustodyItem $custodyItem): View
@@ -135,5 +226,10 @@ class CustodyController extends Controller
         $sale = $saleService->createFromCustody($custodyItem, $data, $request->user());
 
         return redirect()->route('sales.invoice', $sale->id)->with('status', 'تم تسجيل البيع من عهدة الفني بنجاح.');
+    }
+
+    private function normalizeTechnicianName(string $name): string
+    {
+        return trim((string) preg_replace('/\s+/u', ' ', $name));
     }
 }
