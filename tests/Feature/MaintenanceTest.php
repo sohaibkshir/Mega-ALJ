@@ -158,6 +158,90 @@ class MaintenanceTest extends TestCase
         ])->assertSessionHasErrors('phone');
     }
 
+    public function test_work_order_uses_registered_customer_data_and_requires_valid_phone(): void
+    {
+        $customer = Customer::create([
+            'name' => 'عميل أمر العمل',
+            'contract_no' => 'MJ4001',
+            'phone' => '+218933333333',
+        ]);
+
+        $this->actingAs($this->support)->post('/work-orders', [
+            'customer_id' => $customer->id,
+            'customer_name' => 'اسم مخالف',
+            'contract_no' => 'MJ9999',
+            'phone' => '+218944444444',
+            'type' => 'maintenance',
+            'technician_name' => 'فني الصيانة',
+            'description' => 'فحص الخدمة',
+        ])->assertRedirect('/work-orders');
+
+        $this->assertDatabaseHas('work_orders', [
+            'customer_id' => $customer->id,
+            'customer_name' => 'عميل أمر العمل',
+            'contract_no' => 'MJ4001',
+            'phone' => '+218933333333',
+        ]);
+
+        $this->actingAs($this->support)->post('/work-orders', [
+            'customer_name' => 'عميل يدوي',
+            'contract_no' => 'MJ4002',
+            'phone' => '0912-345678',
+            'type' => 'maintenance',
+            'technician_name' => 'فني الصيانة',
+            'description' => 'فحص الخدمة',
+        ])->assertSessionHasErrors('phone');
+    }
+
+    public function test_work_order_manual_contract_validation_distinguishes_lookup_failures(): void
+    {
+        config(['radius.url' => 'http://radius.test']);
+        Http::fake([
+            'http://radius.test/get_user_by_username' => Http::sequence()
+                ->push(['error' => true], 200)
+                ->push([], 503),
+        ]);
+
+        $payload = [
+            'customer_name' => 'عميل يدوي',
+            'phone' => '0912345678',
+            'type' => 'maintenance',
+            'technician_name' => 'فني الصيانة',
+            'description' => 'فحص الخدمة',
+        ];
+
+        $this->actingAs($this->support)->post('/work-orders', $payload + [
+            'contract_no' => 'MJ404',
+        ])->assertSessionHasErrors([
+            'contract_no' => 'رقم العقد غير موجود في المنظومة.',
+        ]);
+
+        $this->actingAs($this->support)->post('/work-orders', $payload + [
+            'contract_no' => 'MJTIMEOUT',
+        ])->assertSessionHasErrors([
+            'contract_no' => 'المنظومة لا ترد حالياً للتحقق من رقم العقد. حاول مرة أخرى.',
+        ]);
+    }
+
+    public function test_escalating_old_complaint_without_contract_is_rejected_without_changing_status(): void
+    {
+        $complaint = Complaint::create([
+            'customer_name' => 'مشترك قديم',
+            'phone' => '+218955555555',
+            'user_id' => $this->support->id,
+            'description' => 'شكوى قديمة بلا عقد',
+        ]);
+
+        $this->actingAs($this->support)->post("/complaints/{$complaint->id}/escalate", [
+            'technician_name' => 'فني الصيانة',
+        ])->assertSessionHasErrors([
+            'maintenance' => 'لا يمكن تحويل الشكوى إلى أمر عمل قبل إضافة رقم العقد.',
+        ]);
+
+        $this->assertSame('open', $complaint->fresh()->status);
+        $this->assertDatabaseCount('work_orders', 0);
+    }
+
     public function test_escalating_complaint_and_closing_work_order_deducts_custody(): void
     {
         $cable = Product::create([

@@ -46,6 +46,10 @@ class MaintenanceService
         return DB::transaction(function () use ($complaint, $technicianName, $description, $actor): WorkOrder {
             $locked = Complaint::query()->lockForUpdate()->findOrFail($complaint->id);
 
+            if (! $locked->contract_no) {
+                $this->fail('لا يمكن تحويل الشكوى إلى أمر عمل قبل إضافة رقم العقد.');
+            }
+
             $locked->update(['status' => 'escalated']);
 
             $workOrder = WorkOrder::create([
