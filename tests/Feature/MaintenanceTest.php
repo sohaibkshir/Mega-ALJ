@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Complaint;
 use App\Models\Custody;
+use App\Models\Customer;
 use App\Models\Permission;
 use App\Models\Product;
 use App\Models\StockMovement;
@@ -11,6 +12,7 @@ use App\Models\User;
 use App\Models\WorkOrder;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class MaintenanceTest extends TestCase
@@ -34,9 +36,18 @@ class MaintenanceTest extends TestCase
 
     public function test_complaint_can_be_resolved_remotely(): void
     {
+        config(['radius.url' => 'http://radius.test']);
+        Http::fake([
+            'http://radius.test/*' => Http::response([
+                'error' => false,
+                'data' => ['name' => 'مشترك أ'],
+            ]),
+        ]);
+
         $this->actingAs($this->support)->post('/complaints', [
             'customer_name' => 'مشترك أ',
             'contract_no' => 'MJ1001',
+            'phone' => '+218912345678',
             'description' => 'انقطاع الإنترنت',
         ])->assertRedirect('/complaints');
 
@@ -49,6 +60,102 @@ class MaintenanceTest extends TestCase
         $complaint->refresh();
         $this->assertSame('resolved', $complaint->status);
         $this->assertNotNull($complaint->resolved_at);
+    }
+
+    public function test_registered_customer_fields_are_authoritative_and_phone_is_saved(): void
+    {
+        $customer = Customer::create([
+            'name' => 'الاسم المسجل',
+            'contract_no' => 'MJ2001',
+            'phone' => '+218911111111',
+        ]);
+
+        $this->actingAs($this->support)->post('/complaints', [
+            'customer_id' => $customer->id,
+            'customer_name' => 'اسم مخالف',
+            'contract_no' => 'MJ9999',
+            'phone' => '+218922222222',
+            'description' => 'شكوى العميل المسجل',
+        ])->assertRedirect('/complaints');
+
+        $this->assertDatabaseHas('complaints', [
+            'customer_id' => $customer->id,
+            'customer_name' => 'الاسم المسجل',
+            'contract_no' => 'MJ2001',
+            'phone' => '+218911111111',
+        ]);
+    }
+
+    public function test_registered_customer_without_contract_is_rejected(): void
+    {
+        $customer = Customer::create([
+            'name' => 'عميل بلا عقد',
+            'contract_no' => null,
+            'phone' => '+218911111111',
+        ]);
+
+        $this->actingAs($this->support)->post('/complaints', [
+            'customer_id' => $customer->id,
+            'phone' => '+218911111111',
+            'description' => 'شكوى',
+        ])->assertSessionHasErrors([
+            'customer_id' => 'العميل المسجل بلا عقد. يرجى ربط العقد من صفحة العملاء أولاً.',
+        ]);
+
+        $this->assertDatabaseCount('complaints', 0);
+    }
+
+    public function test_manual_contract_validation_distinguishes_missing_and_unavailable(): void
+    {
+        config(['radius.url' => 'http://radius.test']);
+
+        Http::fake([
+            'http://radius.test/get_user_by_username' => Http::sequence()
+                ->push(['error' => true], 200)
+                ->push([], 503),
+        ]);
+
+        $payload = [
+            'customer_name' => 'مشترك يدوي',
+            'phone' => '0912345678',
+            'description' => 'شكوى يدوية',
+        ];
+
+        $this->actingAs($this->support)->post('/complaints', $payload + [
+            'contract_no' => 'MJ404',
+        ])->assertSessionHasErrors([
+            'contract_no' => 'رقم العقد غير موجود في المنظومة.',
+        ]);
+
+        $this->actingAs($this->support)->post('/complaints', $payload + [
+            'contract_no' => 'MJTIMEOUT',
+        ])->assertSessionHasErrors([
+            'contract_no' => 'المنظومة لا ترد حالياً للتحقق من رقم العقد. حاول مرة أخرى.',
+        ]);
+    }
+
+    public function test_phone_is_required_and_must_contain_digits_with_optional_plus(): void
+    {
+        config(['radius.url' => 'http://radius.test']);
+        Http::fake([
+            'http://radius.test/*' => Http::response([
+                'error' => false,
+                'data' => ['name' => 'مشترك يدوي'],
+            ]),
+        ]);
+
+        $payload = [
+            'customer_name' => 'مشترك يدوي',
+            'contract_no' => 'MJ3001',
+            'description' => 'شكوى',
+        ];
+
+        $this->actingAs($this->support)->post('/complaints', $payload)
+            ->assertSessionHasErrors('phone');
+
+        $this->actingAs($this->support)->post('/complaints', $payload + [
+            'phone' => '0912-345678',
+        ])->assertSessionHasErrors('phone');
     }
 
     public function test_escalating_complaint_and_closing_work_order_deducts_custody(): void
@@ -82,6 +189,7 @@ class MaintenanceTest extends TestCase
         $complaint = Complaint::create([
             'customer_name' => 'مشترك ب',
             'contract_no' => 'MJ1002',
+            'phone' => '+218922222222',
             'user_id' => $this->support->id,
             'description' => 'تلف السلك الخارجي',
         ]);
@@ -92,6 +200,7 @@ class MaintenanceTest extends TestCase
 
         $workOrder = WorkOrder::firstOrFail();
         $this->assertSame('escalated', $complaint->fresh()->status);
+        $this->assertSame('+218922222222', $workOrder->phone);
         $this->assertStringContainsString('خالد الفني', $workOrder->whatsappMessage());
 
         // Over-consumption rejected

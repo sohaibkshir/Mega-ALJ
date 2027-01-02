@@ -10,13 +10,23 @@ class SubscriberLookup
 {
     public function findName(?string $username): ?string
     {
+        $result = $this->lookup($username);
+
+        return $result['status'] === 'found' ? $result['name'] : null;
+    }
+
+    /**
+     * @return array{status: 'found'|'not_found'|'unavailable', name: ?string}
+     */
+    public function lookup(?string $username): array
+    {
         if (! $username) {
-            return null;
+            return ['status' => 'not_found', 'name' => null];
         }
 
         $baseUrl = rtrim((string) config('radius.url'), '/');
         if ($baseUrl === '') {
-            return null;
+            return ['status' => 'unavailable', 'name' => null];
         }
 
         try {
@@ -27,17 +37,20 @@ class SubscriberLookup
                     'username' => $username,
                 ]);
         } catch (ConnectionException $exception) {
-            // Avoid 500 errors when the external RADIUS server is temporarily unreachable.
             Log::warning('RADIUS lookup connection failed', [
                 'username' => $username,
                 'message' => $exception->getMessage(),
             ]);
 
-            return null;
+            return ['status' => 'unavailable', 'name' => null];
+        }
+
+        if (! $response->successful()) {
+            return ['status' => 'unavailable', 'name' => null];
         }
 
         return $response->json('error') === false
-            ? $response->json('data.name')
-            : null;
+            ? ['status' => 'found', 'name' => $response->json('data.name')]
+            : ['status' => 'not_found', 'name' => null];
     }
 }

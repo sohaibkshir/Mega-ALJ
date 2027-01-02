@@ -6,6 +6,7 @@ use App\Models\Complaint;
 use App\Models\Customer;
 use App\Services\AuditLogger;
 use App\Services\MaintenanceService;
+use App\Services\SubscriberLookup;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -26,25 +27,73 @@ class ComplaintController extends Controller
         return view('complaints.index', compact('complaints', 'customers'));
     }
 
-    public function store(Request $request, AuditLogger $auditLogger): RedirectResponse
-    {
+    public function store(
+        Request $request,
+        AuditLogger $auditLogger,
+        SubscriberLookup $subscriberLookup,
+    ): RedirectResponse {
         abort_unless($request->user()->hasPermission('complaints.manage'), 403);
 
         $data = $request->validate([
             'customer_id' => ['nullable', 'exists:customers,id'],
             'customer_name' => ['required_without:customer_id', 'nullable', 'string', 'max:255'],
             'contract_no' => ['nullable', 'string', 'max:50'],
-            'phone' => ['nullable', 'string', 'max:50'],
+            'phone' => ['nullable', 'regex:/^\+?[0-9]+$/', 'max:50'],
             'description' => ['required', 'string', 'max:2000'],
+        ], [
+            'contract_no.required' => 'رقم العقد إجباري.',
+            'phone.required' => 'رقم الهاتف إجباري.',
+            'phone.regex' => 'رقم الهاتف يجب أن يحتوي على أرقام فقط مع + اختيارية في البداية.',
         ]);
 
         $customer = ! empty($data['customer_id']) ? Customer::query()->find($data['customer_id']) : null;
+        $contractNo = $data['contract_no'] ?? null;
+        $customerName = $data['customer_name'] ?? null;
+        $phone = $data['phone'] ?? null;
+
+        if ($customer) {
+            if (! $customer->contract_no) {
+                return back()->withInput()->withErrors([
+                    'customer_id' => 'العميل المسجل بلا عقد. يرجى ربط العقد من صفحة العملاء أولاً.',
+                ]);
+            }
+
+            $contractNo = $customer->contract_no;
+            $customerName = $customer->name;
+            $phone = $customer->phone ?: $phone;
+        } else {
+            if (empty($contractNo)) {
+                return back()->withInput()->withErrors([
+                    'contract_no' => 'رقم العقد إجباري.',
+                ]);
+            }
+
+            $lookup = $subscriberLookup->lookup($contractNo);
+
+            if ($lookup['status'] === 'unavailable') {
+                return back()->withInput()->withErrors([
+                    'contract_no' => 'المنظومة لا ترد حالياً للتحقق من رقم العقد. حاول مرة أخرى.',
+                ]);
+            }
+
+            if ($lookup['status'] === 'not_found') {
+                return back()->withInput()->withErrors([
+                    'contract_no' => 'رقم العقد غير موجود في المنظومة.',
+                ]);
+            }
+        }
+
+        if (! $phone) {
+            return back()->withInput()->withErrors([
+                'phone' => 'رقم الهاتف إجباري.',
+            ]);
+        }
 
         $complaint = Complaint::create([
             'customer_id' => $customer?->id,
-            'contract_no' => $customer?->contract_no ?? ($data['contract_no'] ?? null),
-            'customer_name' => $customer?->name ?? $data['customer_name'],
-            'phone' => $customer?->phone ?? ($data['phone'] ?? null),
+            'contract_no' => $contractNo,
+            'customer_name' => $customerName,
+            'phone' => $phone,
             'user_id' => $request->user()->id,
             'description' => $data['description'],
             'status' => 'open',

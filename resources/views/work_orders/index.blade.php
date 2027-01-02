@@ -54,6 +54,7 @@
                     <th>#</th>
                     <th>النوع والفني</th>
                     <th>المشترك</th>
+                    <th>الهاتف</th>
                     <th>نص قروب الواتساب</th>
                     <th>الحالة / الإغلاق</th>
                 </tr>
@@ -67,6 +68,14 @@
                             <strong>{{ $order->technician_name }}</strong>
                         </td>
                         <td>{{ $order->customer_name }} {{ $order->contract_no }}</td>
+                        <td>
+                            @if($order->phone)
+                                <span>{{ $order->phone }}</span>
+                                <button type="button" class="btn copy-phone" data-phone="{{ $order->phone }}" style="padding:4px 10px;margin-right:6px">نسخ</button>
+                            @else
+                                —
+                            @endif
+                        </td>
                         <td>
                             <pre style="margin:0;white-space:pre-wrap;font-family:inherit;font-size:13px">{{ $order->whatsappMessage() }}</pre>
                             <button type="button" class="btn" style="margin-top:6px;padding:4px 10px" onclick="navigator.clipboard?.writeText(this.previousElementSibling.textContent)">نسخ للواتساب</button>
@@ -99,4 +108,37 @@
         <div style="margin-top:14px">{{ $workOrders->links() }}</div>
     @endif
 </div>
+<script>
+document.querySelectorAll('.copy-phone').forEach((button) => {
+    button.addEventListener('click', async () => {
+        const phoneNumber = button.dataset.phone;
+        const originalText = button.textContent;
+        const fallbackCopy = () => {
+            const textArea = document.createElement('textarea');
+            textArea.value = phoneNumber;
+            textArea.style.position = 'fixed';
+            textArea.style.opacity = '0';
+            document.body.appendChild(textArea);
+            textArea.focus();
+            textArea.select();
+            const copied = document.execCommand('copy');
+            textArea.remove();
+            return copied;
+        };
+
+        try {
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(phoneNumber);
+            } else if (!fallbackCopy()) {
+                throw new Error('copy failed');
+            }
+            button.textContent = 'تم النسخ';
+            setTimeout(() => { button.textContent = originalText; }, 1500);
+        } catch (error) {
+            button.textContent = 'تعذر النسخ';
+            setTimeout(() => { button.textContent = originalText; }, 1500);
+        }
+    });
+});
+</script>
 @endsection
